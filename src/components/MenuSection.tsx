@@ -12,9 +12,10 @@ interface MenuSectionProps {
   items: MenuItem[];
   itemRefs?: React.MutableRefObject<Record<string, { triggerClick: (targetSubItemId?: string) => void } | null>>;
   priority?: boolean;
+  variant?: "card" | "list";
 }
 
-const MenuSection: React.FC<MenuSectionProps> = ({ title, categoryId, category, items, itemRefs, priority = false }) => {
+const MenuSection: React.FC<MenuSectionProps> = ({ title, categoryId, category, items, itemRefs, priority = false, variant = "card" }) => {
   const { settings } = useLayoutSettings();
   const { getColors } = useCategoryColors();
 
@@ -53,6 +54,13 @@ const MenuSection: React.FC<MenuSectionProps> = ({ title, categoryId, category, 
         {title}
       </h2>
 
+      {variant === "list" ? (
+        <div className="rounded-xl px-3" style={{ backgroundColor: settings.cor_background_header }}>
+          {visibleItems.map((item) => (
+            <MenuItemCard key={item.id} item={item} variant="list" ref={(h) => { if (itemRefs) itemRefs.current[item.id] = h; }} />
+          ))}
+        </div>
+      ) : (
       <div
         className={`grid gap-4 md:grid-cols-2 lg:grid-cols-3 ${isTwoColumns ? 'grid-cols-2' : 'grid-cols-1'}`}
         style={{ minHeight: Math.min(visibleItems.length, 4) * (isTwoColumns ? 180 : 140) }}
@@ -71,6 +79,7 @@ const MenuSection: React.FC<MenuSectionProps> = ({ title, categoryId, category, 
           />
         ))}
       </div>
+      )}
     </div>
   );
 };

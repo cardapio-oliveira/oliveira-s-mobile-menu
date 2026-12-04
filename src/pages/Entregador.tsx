@@ -24,6 +24,7 @@ const mapRow = (row: any): Order => ({
   items: Array.isArray(row.itens) ? row.itens : [],
   status: row.status_atual ?? "pending",
   total: Number(row.valor_total ?? 0),
+  changeFor: row.troco_para != null ? Number(row.troco_para) : null,
   frete: row.frete != null ? Number(row.frete) : undefined,
   subtotal: row.subtotal != null ? Number(row.subtotal) : undefined,
   createdAt: row.criado_em ?? row.data_criacao ?? new Date().toISOString(),
@@ -178,6 +179,11 @@ const Entregador = () => {
                   <div className="pl-2">{formatItems(order.items)}</div>
                 </div>
                 <p className="font-medium">Total: R$ {order.total.toFixed(2)}</p>
+                {order.paymentMethod === "cash" && order.changeFor != null && order.changeFor > 0 && (
+                  <p className="text-sm font-medium text-amber-700">
+                    Troco para R$ {order.changeFor.toFixed(2)} (levar R$ {(order.changeFor - order.total).toFixed(2)})
+                  </p>
+                )}
                 <Button onClick={() => handleConfirmEntrega(order)} className="w-full mt-2">
                   Confirmar entrega
                 </Button>

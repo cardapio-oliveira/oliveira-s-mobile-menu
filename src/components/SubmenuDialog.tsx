@@ -10,6 +10,7 @@ interface SubmenuDialogProps {
   isOpen: boolean;
   onClose: () => void;
   onSelect: (linked: MenuItem) => void;
+  hideImage?: boolean;
 }
 
 const minPriceOf = (i: MenuItem) => {
@@ -17,7 +18,7 @@ const minPriceOf = (i: MenuItem) => {
   return sizes.length > 0 ? Math.min(...sizes.map((s) => s.price)) : i.price;
 };
 
-const SubmenuDialog: React.FC<SubmenuDialogProps> = ({ item, linkedItems, isOpen, onClose, onSelect }) => {
+const SubmenuDialog: React.FC<SubmenuDialogProps> = ({ item, linkedItems, isOpen, onClose, onSelect, hideImage = false }) => {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md w-[95vw] max-h-[85dvh] p-0 overflow-hidden flex flex-col">
@@ -40,7 +41,7 @@ const SubmenuDialog: React.FC<SubmenuDialogProps> = ({ item, linkedItems, isOpen
               onClick={() => onSelect(linked)}
               className="w-full flex items-center gap-3 p-3 rounded-lg border border-border hover:border-primary hover:bg-primary/5 transition-colors text-left"
             >
-              {linked.image && (
+              {linked.image && !hideImage && (
                 <img
                   src={linked.image}
                   alt={linked.name}

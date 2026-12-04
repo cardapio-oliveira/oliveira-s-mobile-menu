@@ -102,6 +102,9 @@ const AdminOrders = () => {
     customerPhone: row.telefone_cliente ?? "",
     address: row.endereco_entrega ?? "",
     paymentMethod: row.metodo_pagamento ?? "cash",
+    changeFor: row.troco_para != null ? Number(row.troco_para) : null,
+    origem: row.origem ?? null,
+    mesa: row.mesa ?? null,
     observations: row.observacoes ?? "",
     items: Array.isArray(row.itens) ? row.itens : [],
     status: row.status_atual ?? "pending",
@@ -442,6 +445,9 @@ const AdminOrders = () => {
                 </div>
               </div>
               <div className="mt-2">
+                {order.origem === "salao" && order.mesa && (
+                  <span className="inline-block mb-1 rounded bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">MESA {order.mesa} - SALÃO</span>
+                )}
                 <div className="font-semibold">{order.customerName}</div>
                 <div className="text-sm text-gray-500">{order.customerPhone}</div>
               </div>

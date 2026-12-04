@@ -12,3 +12,6 @@
 - [x] Compactar Bordas, Adicionais e Observações para aparecerem juntos na primeira dobra do modal.
 - [x] Corrigir nomes duplicados de pizzas meio a meio no carrinho, checkout, detalhes e comanda.
 - [x] Posicionar a observação geral do pedido no rodapé da comanda impressa.
+- [x] Cardápio QR Code para mesas (/cardapio-qr, checkout da mesa, Configuração de Mesas, destaque na comanda).
+- [x] Canhoto de entrega destacável na comanda com toggle em Configurações.
+- [x] Adicionar controles separados para os tamanhos das fontes do canhoto.

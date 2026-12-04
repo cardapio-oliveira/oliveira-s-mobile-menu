@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Order } from "@/types/order";
+import { formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -121,7 +122,9 @@ const OrderDetails: React.FC<OrderDetailsProps> = ({ order, onUpdateStatus, onCl
       card: "Cartão",
       cash: "Dinheiro",
       pix: "PIX",
-      payroll_discount: "Desconto em Folha"
+      payroll_discount: "Desconto em Folha",
+    pix_mesa: "PIX (Salão)",
+    cobranca_mesa: "Cobrança na Mesa"
     };
     return methodMap[method] || method;
   };
@@ -457,6 +460,11 @@ const sendOrderStatusWebhook = async (orderData: Order & { cancellationReason?: 
             <h3 className="text-sm font-medium text-gray-500">Telefone</h3>
             <p className="mt-1">{order.customerPhone}</p>
           </div>
+          {order.origem === "salao" && order.mesa && (
+            <div className="col-span-2 rounded-md bg-primary px-3 py-2 text-center text-lg font-extrabold text-primary-foreground">
+              MESA {order.mesa} - SALÃO
+            </div>
+          )}
           <div className="col-span-2">
             <h3 className="text-sm font-medium text-gray-500">Endereço</h3>
             <p className="mt-1">{order.address}</p>
@@ -464,6 +472,11 @@ const sendOrderStatusWebhook = async (orderData: Order & { cancellationReason?: 
           <div>
             <h3 className="text-sm font-medium text-gray-500">Forma de Pagamento</h3>
             <p className="mt-1 font-medium">{translatePaymentMethod(order.paymentMethod)}</p>
+            {order.paymentMethod === "cash" && order.changeFor != null && order.changeFor > 0 && (
+              <p className="mt-1 text-sm font-medium text-amber-700">
+                Troco para {formatCurrency(order.changeFor)} (levar {formatCurrency(order.changeFor - order.total)})
+              </p>
+            )}
           </div>
           <div>
             <h3 className="text-sm font-medium text-gray-500">

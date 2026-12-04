@@ -16,6 +16,9 @@ interface WebhookResponse {
   distancia?: number;
 }
 
+const DISTANCE_UNAVAILABLE_MESSAGE =
+  "O cálculo de distância está temporariamente indisponível. Escolha retirada ou tente novamente mais tarde.";
+
 /**
  * Verifica se o CEP é especial e retorna o valor do frete
  */
@@ -71,7 +74,7 @@ export async function calculateFreteByCep(
       (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined);
 
     if (!projectId || !publishableKey) {
-      throw new Error("Configuração do Supabase incompleta para calcular distância");
+      throw new Error(DISTANCE_UNAVAILABLE_MESSAGE);
     }
 
     const edgeFunctionUrl = `https://${projectId}.supabase.co/functions/v1/calcular-distancia`;
@@ -95,11 +98,19 @@ export async function calculateFreteByCep(
         status: edgeFnResponse.status,
         data: edgeFnData,
       });
-      throw new Error(edgeFnData?.error || "Erro ao consultar distância entre CEPs");
+      throw new Error(
+        edgeFnData?.error_code === "DISTANCE_SERVICE_NOT_CONFIGURED"
+          ? DISTANCE_UNAVAILABLE_MESSAGE
+          : edgeFnData?.error || "Erro ao consultar distância entre CEPs"
+      );
     }
 
     if (edgeFnData?.error) {
-      throw new Error(edgeFnData.error);
+      throw new Error(
+        edgeFnData.error_code === "DISTANCE_SERVICE_NOT_CONFIGURED"
+          ? DISTANCE_UNAVAILABLE_MESSAGE
+          : edgeFnData.error
+      );
     }
 
     const distanciaMetros = edgeFnData?.distancia_metros;

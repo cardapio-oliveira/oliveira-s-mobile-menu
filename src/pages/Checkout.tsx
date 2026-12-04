@@ -5,8 +5,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -68,11 +68,12 @@ const Checkout = () => {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"card" | "cash" | "pix" | "stripe">("card");
+  const [noChangeNeeded, setNoChangeNeeded] = useState(false);
+  const [changeFor, setChangeFor] = useState("");
   const [deliveryMethod, setDeliveryMethod] = useState<"delivery" | "pickup">("delivery");
   const [stripeEnabled, setStripeEnabled] = useState(false);
   const [cardDeliveryEnabled, setCardDeliveryEnabled] = useState(true);
   const [cashEnabled, setCashEnabled] = useState(true);
-  const [observations, setObservations] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [cepLoading, setCepLoading] = useState(false);
   const [phoneLoading, setPhoneLoading] = useState(false);
@@ -817,6 +818,33 @@ const proceedWithOrder = async () => {
     const freteEfetivo = deliveryMethod === "pickup" || hasFreteGratis ? 0 : valorFrete;
     const totalComFrete = finalTotal + freteEfetivo;
 
+    // Validação do troco quando o pagamento é em dinheiro
+    let trocoPara: number | null = null;
+    if (paymentMethod === "cash" && !noChangeNeeded) {
+      const parsed = parseFloat(changeFor.replace(",", "."));
+      if (!changeFor.trim() || isNaN(parsed) || parsed <= 0) {
+        toast({
+          title: "Informe o valor para troco",
+          description: "Digite para quanto você precisa de troco ou marque \"Não preciso de troco\".",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        submittingRef.current = false;
+        return;
+      }
+      if (parsed < totalComFrete) {
+        toast({
+          title: "Valor insuficiente",
+          description: `O valor para troco deve ser igual ou maior que o total do pedido (${formatCurrency(totalComFrete)}).`,
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        submittingRef.current = false;
+        return;
+      }
+      trocoPara = parsed;
+    }
+
     const utms = getUtmParams();
 
     const isStripe = paymentMethod === "stripe";
@@ -937,7 +965,7 @@ const proceedWithOrder = async () => {
       bairro: deliveryMethod === "pickup" ? "Retirada no Balcão" : neighborhood,
       cidade: deliveryMethod === "pickup" ? "Retirada no Balcão" : city,
       paymentMethod: orderPaymentMethod as "card" | "cash" | "pix",
-      observations,
+      trocoPara,
       items: itemsWithSubtotal,
       subtotal: finalTotal, // Subtotal com desconto mas sem frete
       frete: freteEfetivo, // Valor do frete (0 se frete grátis)
@@ -1476,6 +1504,35 @@ const proceedWithOrder = async () => {
                       <Label htmlFor="cash">Dinheiro</Label>
                     </div>
                   )}
+                  {cashEnabled && paymentMethod === "cash" && (
+                    <div className="ml-6 mt-2 space-y-3 rounded-md border border-border bg-muted/40 p-3">
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="no-change"
+                          checked={noChangeNeeded}
+                          onCheckedChange={(checked) => setNoChangeNeeded(checked === true)}
+                        />
+                        <Label htmlFor="no-change" className="text-sm font-normal cursor-pointer">
+                          Não preciso de troco
+                        </Label>
+                      </div>
+                      {!noChangeNeeded && (
+                        <div className="space-y-1">
+                          <Label htmlFor="change-for" className="text-sm">Troco para quanto?</Label>
+                          <Input
+                            id="change-for"
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="0.01"
+                            placeholder="Ex: 100,00"
+                            value={changeFor}
+                            onChange={(e) => setChangeFor(e.target.value)}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="pix" id="pix" />
                     <Label htmlFor="pix">PIX</Label>
@@ -1489,15 +1546,6 @@ const proceedWithOrder = async () => {
                 </RadioGroup>
               </div>
 
-              <div>
-                <Label htmlFor="observations">Observações</Label>
-                <Textarea
-                  id="observations"
-                  value={observations}
-                  onChange={(e) => setObservations(e.target.value)}
-                  placeholder="Observações sobre o pedido..."
-                />
-              </div>
 
               {freteError && (
                 <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-md text-destructive text-sm text-center">

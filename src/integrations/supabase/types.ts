@@ -23,6 +23,7 @@ export type Database = {
           name: string
           order: number
           show_in_category_nav: boolean
+          show_in_nav: boolean
           updated_at: string
           visible: boolean
         }
@@ -34,6 +35,7 @@ export type Database = {
           name: string
           order?: number
           show_in_category_nav?: boolean
+          show_in_nav?: boolean
           updated_at?: string
           visible?: boolean
         }
@@ -45,6 +47,7 @@ export type Database = {
           name?: string
           order?: number
           show_in_category_nav?: boolean
+          show_in_nav?: boolean
           updated_at?: string
           visible?: boolean
         }
@@ -495,13 +498,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fidelidade_historico_regra_id_fkey"
-            columns: ["regra_id"]
-            isOneToOne: false
-            referencedRelation: "fidelidade_regras"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "fidelidade_historico_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -520,6 +516,7 @@ export type Database = {
           regra_id: string | null
           telefone_cliente: string
           ultima_atualizacao: string | null
+          user_id: string | null
           valor_gasto_pizzas: number
         }
         Insert: {
@@ -531,6 +528,7 @@ export type Database = {
           regra_id?: string | null
           telefone_cliente: string
           ultima_atualizacao?: string | null
+          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Update: {
@@ -542,6 +540,7 @@ export type Database = {
           regra_id?: string | null
           telefone_cliente?: string
           ultima_atualizacao?: string | null
+          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Relationships: []
@@ -762,8 +761,39 @@ export type Database = {
         }
         Relationships: []
       }
+      mesas: {
+        Row: {
+          ativa: boolean
+          created_at: string
+          id: string
+          numero: string
+          status: string
+          ultima_atividade: string | null
+          updated_at: string
+        }
+        Insert: {
+          ativa?: boolean
+          created_at?: string
+          id?: string
+          numero: string
+          status?: string
+          ultima_atividade?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ativa?: boolean
+          created_at?: string
+          id?: string
+          numero?: string
+          status?: string
+          ultima_atividade?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       pedidos_sabor_delivery: {
         Row: {
+          aniversario: string | null
           atualizado_em: string | null
           atualizado_em_banco: string | null
           bairro: string | null
@@ -773,6 +803,7 @@ export type Database = {
           criado_em: string | null
           cupom_desconto: string | null
           data_criacao: string | null
+          data_nascimento: string | null
           desconto: number | null
           endereco_entrega: string | null
           firebase_id: string | null
@@ -780,6 +811,7 @@ export type Database = {
           horario_recebido: string | null
           id: string
           itens: Json | null
+          mesa: string | null
           metodo_pagamento: string | null
           motivo_cancelamento: string | null
           nome_cliente: string | null
@@ -789,6 +821,7 @@ export type Database = {
           status_atual: string | null
           subtotal: number | null
           telefone_cliente: string | null
+          troco_para: number | null
           user_email: string | null
           user_id: string | null
           user_name: string | null
@@ -800,6 +833,7 @@ export type Database = {
           valor_total: number | null
         }
         Insert: {
+          aniversario?: string | null
           atualizado_em?: string | null
           atualizado_em_banco?: string | null
           bairro?: string | null
@@ -809,6 +843,7 @@ export type Database = {
           criado_em?: string | null
           cupom_desconto?: string | null
           data_criacao?: string | null
+          data_nascimento?: string | null
           desconto?: number | null
           endereco_entrega?: string | null
           firebase_id?: string | null
@@ -816,6 +851,7 @@ export type Database = {
           horario_recebido?: string | null
           id?: string
           itens?: Json | null
+          mesa?: string | null
           metodo_pagamento?: string | null
           motivo_cancelamento?: string | null
           nome_cliente?: string | null
@@ -825,6 +861,7 @@ export type Database = {
           status_atual?: string | null
           subtotal?: number | null
           telefone_cliente?: string | null
+          troco_para?: number | null
           user_email?: string | null
           user_id?: string | null
           user_name?: string | null
@@ -836,6 +873,7 @@ export type Database = {
           valor_total?: number | null
         }
         Update: {
+          aniversario?: string | null
           atualizado_em?: string | null
           atualizado_em_banco?: string | null
           bairro?: string | null
@@ -845,6 +883,7 @@ export type Database = {
           criado_em?: string | null
           cupom_desconto?: string | null
           data_criacao?: string | null
+          data_nascimento?: string | null
           desconto?: number | null
           endereco_entrega?: string | null
           firebase_id?: string | null
@@ -852,6 +891,7 @@ export type Database = {
           horario_recebido?: string | null
           id?: string
           itens?: Json | null
+          mesa?: string | null
           metodo_pagamento?: string | null
           motivo_cancelamento?: string | null
           nome_cliente?: string | null
@@ -861,6 +901,7 @@ export type Database = {
           status_atual?: string | null
           subtotal?: number | null
           telefone_cliente?: string | null
+          troco_para?: number | null
           user_email?: string | null
           user_id?: string | null
           user_name?: string | null
@@ -1273,6 +1314,7 @@ export type Database = {
       }
     }
     Functions: {
+      current_user_phones: { Args: never; Returns: string[] }
       decrement_menu_item_stock: {
         Args: { _item_id: string; _qty: number }
         Returns: undefined
@@ -1324,6 +1366,10 @@ export type Database = {
         Returns: boolean
       }
       is_admin_or_super: { Args: { _uid: string }; Returns: boolean }
+      mesa_cliente_tem_pedido_aberto: {
+        Args: { _mesa: string; _telefone: string }
+        Returns: boolean
+      }
       mkt_acquisition_breakdown: {
         Args: {
           p_campaign?: string
@@ -1340,56 +1386,31 @@ export type Database = {
           value: string
         }[]
       }
-      mkt_avg_visit_duration:
-        | {
-            Args: {
-              p_campaign?: string
-              p_end: string
-              p_source?: string
-              p_start: string
-            }
-            Returns: number
-          }
-        | {
-            Args: {
-              p_campaign?: string
-              p_cidade?: string
-              p_end: string
-              p_source?: string
-              p_start: string
-            }
-            Returns: number
-          }
-      mkt_bounce_rate:
-        | {
-            Args: {
-              p_campaign?: string
-              p_end: string
-              p_source?: string
-              p_start: string
-            }
-            Returns: {
-              bounced_new: number
-              bounced_returning: number
-              bounced_sessions: number
-              total_sessions: number
-            }[]
-          }
-        | {
-            Args: {
-              p_campaign?: string
-              p_cidade?: string
-              p_end: string
-              p_source?: string
-              p_start: string
-            }
-            Returns: {
-              bounced_new: number
-              bounced_returning: number
-              bounced_sessions: number
-              total_sessions: number
-            }[]
-          }
+      mkt_avg_visit_duration: {
+        Args: {
+          p_campaign?: string
+          p_cidade?: string
+          p_end: string
+          p_source?: string
+          p_start: string
+        }
+        Returns: number
+      }
+      mkt_bounce_rate: {
+        Args: {
+          p_campaign?: string
+          p_cidade?: string
+          p_end: string
+          p_source?: string
+          p_start: string
+        }
+        Returns: {
+          bounced_new: number
+          bounced_returning: number
+          bounced_sessions: number
+          total_sessions: number
+        }[]
+      }
       mkt_cidade_options: {
         Args: never
         Returns: {

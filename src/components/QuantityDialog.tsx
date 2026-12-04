@@ -12,9 +12,10 @@ interface QuantityDialogProps {
   onConfirm: (item: MenuItem & { selectedSize?: PizzaSize }, quantity: number) => void;
   onOpenPizzaCombination?: (size?: PizzaSize) => void;
   onBack?: () => void;
+  hideImage?: boolean;
 }
 
-const QuantityDialog: React.FC<QuantityDialogProps> = ({ item, isOpen, onClose, onConfirm, onOpenPizzaCombination, onBack }) => {
+const QuantityDialog: React.FC<QuantityDialogProps> = ({ item, isOpen, onClose, onConfirm, onOpenPizzaCombination, onBack, hideImage = false }) => {
   const [quantity, setQuantity] = useState(1);
   const sizes = item.pizzaSizes || [];
   const hasSizes = sizes.length > 0;
@@ -74,7 +75,7 @@ const QuantityDialog: React.FC<QuantityDialogProps> = ({ item, isOpen, onClose, 
         </DialogHeader>
 
         <div className="dialog-scroll-content flex-1 min-h-0 overflow-y-auto px-6 flex flex-col items-center gap-4 py-4">
-          {item.image && (
+          {item.image && !hideImage && (
             <div className="w-full h-40 rounded-md overflow-hidden">
               <img
                 src={item.image}

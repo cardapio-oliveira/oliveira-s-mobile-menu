@@ -41,7 +41,11 @@ import MarketingMetrics from "./pages/MarketingMetrics";
 import AdminMetrics from "./pages/AdminMetrics";
 import AdminIntelligence from "./pages/AdminIntelligence";
 import Configuracoes from "./pages/Configuracoes";
+import Impressao from "./pages/Impressao";
 import LayoutPage from "./pages/Layout";
+import CardapioQR from "./pages/CardapioQR";
+import CheckoutMesa from "./pages/CheckoutMesa";
+import ConfiguracaoMesas from "./pages/ConfiguracaoMesas";
 import Exportacoes from "./pages/Exportacoes";
 import Banners from "./pages/Banners";
 import Manual from "./pages/Manual";
@@ -97,11 +101,15 @@ const AppRoutes = () => {
     '/marketing',
     '/marketing-metrics',
     '/configuracoes',
+    '/impressao',
     '/admin-intelligence',
     '/layout',
     '/banners',
     '/exportacoes',
-    '/manual'
+    '/manual',
+    '/configuracao-mesas',
+    '/cardapio-qr',
+    '/checkout-mesa'
   ];
   
   useAdminOrderWatcher();
@@ -203,6 +211,18 @@ const AppRoutes = () => {
           <SuperAdminRoute>
             <Configuracoes />
           </SuperAdminRoute>
+        } />
+        <Route path="/impressao" element={
+          <SuperAdminRoute>
+            <Impressao />
+          </SuperAdminRoute>
+        } />
+        <Route path="/cardapio-qr" element={<CardapioQR />} />
+        <Route path="/checkout-mesa" element={<CheckoutMesa />} />
+        <Route path="/configuracao-mesas" element={
+          <AdminRoute>
+            <ConfiguracaoMesas />
+          </AdminRoute>
         } />
         <Route path="/layout" element={
           <AdminRoute>

@@ -22,6 +22,7 @@ interface MenuItemCardProps {
   item: MenuItem;
   isTwoColumns?: boolean;
   priority?: boolean;
+  variant?: "card" | "list";
 }
 
 const isOutOfStock = (item: MenuItem) => item.stock !== null && item.stock <= 0;
@@ -31,7 +32,7 @@ const minPriceOf = (i: MenuItem) => {
   return sizes.length > 0 ? Math.min(...sizes.map((s) => s.price)) : i.price;
 };
 
-const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string) => void }, MenuItemCardProps>(({ item, isTwoColumns: isTwoColumnsProp, priority = false }, ref) => {
+const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string) => void }, MenuItemCardProps>(({ item, isTwoColumns: isTwoColumnsProp, priority = false, variant = "card" }, ref) => {
   const { addToCart, addItem } = useCart();
   const { settings } = useLayoutSettings();
   const isTwoColumns = isTwoColumnsProp ?? settings.layout_colunas_mobile === '2';
@@ -305,8 +306,36 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
     startHalfPizza({ item: base, size: size ?? null });
   };
 
+  const listPrice = (() => {
+    const sizes = item.pizzaSizes || [];
+    const submenuMin = hasSubmenu && linkedItems.length > 0 ? Math.min(...linkedItems.map(minPriceOf)) : null;
+    const price = submenuMin ?? (sizes.length > 0 ? Math.min(...sizes.map((s) => s.price)) : item.price);
+    const from = submenuMin !== null || item.priceFrom || sizes.length > 0;
+    return { price, from };
+  })();
+  const listDisabled = loading || isUnavailable(item) || (!hasSubmenu && item.hasVariations && Object.keys(groups).length === 0);
+
   return (
     <>
+      {variant === "list" ? (
+      <div className={`flex items-start gap-3 py-3 border-b border-border/50 ${isUnavailable(item) ? 'opacity-50' : ''}`} data-product-id={item.id}>
+        <button type="button" className="flex-1 min-w-0 text-left" disabled={listDisabled} onClick={handleButtonClick}>
+          <h3 className="text-base font-bold leading-tight" style={{ color: settings.cor_fonte_titulo_produto }}>{item.name}</h3>
+          {item.description && <p className="text-xs mt-0.5 line-clamp-2" style={{ color: settings.cor_fonte_descricao_produto }}>{item.description}</p>}
+        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="text-right">
+            {listPrice.from && <span className="block text-[10px]" style={{ color: settings.cor_fonte_apartir_de }}>a partir de</span>}
+            <span className="font-bold text-sm" style={{ color: settings.cor_fonte_preco_produto }}>
+              {isOutOfStock(item) ? 'Esgotado' : formatCurrency(listPrice.price)}
+            </span>
+          </div>
+          <Button size="icon" className="h-8 w-8 rounded-full" aria-label={`Adicionar ${item.name}`} onClick={handleButtonClick} disabled={listDisabled} style={{ backgroundColor: settings.cor_botao_adicionar || undefined }}>
+            <PlusCircle className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+      ) : (
       <div className={`food-item h-full rounded-lg overflow-hidden shadow-md p-3 sm:p-4 flex flex-col ${isUnavailable(item) ? 'opacity-50 grayscale' : ''}`} style={{ backgroundColor: settings.cor_background_header, color: settings.cor_fonte }} data-product-id={item.id}>
         <div
           className={`aspect-[4/3] overflow-hidden rounded-md mb-3 ${isUnavailable(item) ? 'cursor-not-allowed' : 'cursor-pointer'}`}
@@ -365,6 +394,7 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
           </Button>
         </div>
       </div>
+      )}
 
       {/* Etapa 1: submenu de itens relacionados */}
       {hasSubmenu && (
@@ -374,6 +404,7 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
           isOpen={isSubmenuOpen}
           onClose={() => setIsSubmenuOpen(false)}
           onSelect={handleSelectSubItem}
+          hideImage={variant === "list"}
         />
       )}
 
@@ -397,6 +428,7 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
         groupVariations={groups}
         onOpenPizzaCombination={openPizzaCombination}
         onBack={hasSubmenu && subItem ? backToSubmenu : undefined}
+        hideImage={variant === "list"}
       />
       <QuantityDialog
         item={subItem || item}
@@ -405,6 +437,7 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
         onConfirm={handleQuantityConfirm}
         onOpenPizzaCombination={openPizzaCombination}
         onBack={hasSubmenu && subItem ? backToSubmenu : undefined}
+        hideImage={variant === "list"}
       />
       <ProductDetailModal
         item={item}

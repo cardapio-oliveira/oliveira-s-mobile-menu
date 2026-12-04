@@ -21,6 +21,7 @@ interface ProductVariationDialogProps {
   initialObservation?: string;
   confirmLabel?: string;
   onBack?: () => void;
+  hideImage?: boolean;
 }
 
 // Tipo interno para gerenciar seleções com metade
@@ -45,6 +46,7 @@ const ProductVariationDialog: React.FC<ProductVariationDialogProps> = ({
   initialObservation,
   confirmLabel,
   onBack,
+  hideImage = false,
 }) => {
   const [selectedVariationGroups, setSelectedVariationGroups] = useState<SelectedVariationGroup[]>([]);
   const [isValid, setIsValid] = useState<boolean>(false);
@@ -387,6 +389,18 @@ const ProductVariationDialog: React.FC<ProductVariationDialogProps> = ({
         <div className="flex flex-col flex-1 min-h-0">
           <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
             {/* Header visual: imagem em destaque com botão flutuante de voltar */}
+            {hideImage ? (
+              <div className="px-4 pt-4">
+                <button
+                  type="button"
+                  onClick={onBack || onClose}
+                  aria-label="Voltar"
+                  className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow transition-transform hover:scale-105 active:scale-95"
+                >
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              </div>
+            ) : (
             <div className="relative w-full h-56 sm:h-72">
               <img
                 src={item.image}
@@ -404,6 +418,8 @@ const ProductVariationDialog: React.FC<ProductVariationDialogProps> = ({
 
               </button>
             </div>
+            )}
+
 
             <div className="px-5 sm:px-6 pt-5 pb-4">
               {/* Informações principais */}

@@ -43,7 +43,7 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   address: string;
-  paymentMethod: "card" | "cash" | "pix" | "payroll_discount";
+  paymentMethod: "card" | "cash" | "pix" | "payroll_discount" | "pix_mesa" | "cobranca_mesa";
   observations?: string;
   items: OrderItem[];
   status: "pending" | "confirmed" | "preparing" | "ready" | "delivering" | "received" | "delivered" | "cancelled" | "to_deduct" | "paid" | "completed";
@@ -56,6 +56,11 @@ export interface Order {
   createdAt: Date | string;
   updatedAt: Date | string;
   cancellationReason?: string;
+  changeFor?: number | null;
+  origem?: string | null;
+  mesa?: string | null;
+  dataNascimento?: string | null;
+  aniversario?: string | null;
 }
 
 export interface CreateOrderRequest {
@@ -64,7 +69,7 @@ export interface CreateOrderRequest {
   address: string;
   bairro?: string;
   cidade?: string;
-  paymentMethod: "card" | "cash" | "pix" | "payroll_discount";
+  paymentMethod: "card" | "cash" | "pix" | "payroll_discount" | "pix_mesa" | "cobranca_mesa";
   observations?: string;
   status?: "pending" | "confirmed" | "preparing" | "ready" | "delivering" | "received" | "delivered" | "cancelled" | "to_deduct" | "paid" | "completed";
   items: {
@@ -102,6 +107,12 @@ export interface CreateOrderRequest {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  trocoPara?: number | null;
+  origem?: string;
+  mesa?: string | null;
+  dataNascimento?: string | null;
+  /** Dia e mês no formato DD/MM (sem ano). */
+  aniversario?: string | null;
 }
 
 export interface UpdateOrderRequest {

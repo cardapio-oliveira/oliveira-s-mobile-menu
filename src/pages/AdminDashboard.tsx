@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserRole } from "@/hooks/useUserRole";
-import { ClipboardList, Settings, LogOut, Calculator, Bike, Percent, Building2, Truck, Gift, Megaphone, BarChart3, Paintbrush, Palette, Brain, Cog, Download, Image as ImageIcon, BookOpen, TrendingUp } from "lucide-react";
+import { ClipboardList, Settings, LogOut, Calculator, Bike, Percent, Building2, Truck, Gift, Megaphone, BarChart3, Paintbrush, Palette, Brain, Cog, Download, Image as ImageIcon, Armchair, BookOpen, TrendingUp, Printer } from "lucide-react";
 
 const AdminDashboard = () => {
   const { currentUser, logOut } = useAuth();
@@ -202,6 +202,23 @@ const AdminDashboard = () => {
 
         <Card className="hover:shadow-lg transition-shadow cursor-pointer">
           <CardHeader className="text-center">
+            <div className="mx-auto mb-4 p-3 bg-purple-100 rounded-full w-fit">
+              <Armchair className="h-8 w-8 text-purple-600" />
+            </div>
+            <CardTitle className="text-xl">Configuração de Mesas</CardTitle>
+            <CardDescription>
+              Pedidos no salão, QR Codes e pagamentos
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild className="w-full">
+              <Link to="/configuracao-mesas">Configurar</Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+          <CardHeader className="text-center">
             <div className="mx-auto mb-4 p-3 bg-pink-100 rounded-full w-fit">
               <Megaphone className="h-8 w-8 text-pink-600" />
             </div>
@@ -321,6 +338,23 @@ const AdminDashboard = () => {
 
         {isSuperAdmin && (
           <>
+            <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+              <CardHeader className="text-center">
+                <div className="mx-auto mb-4 p-3 bg-slate-100 rounded-full w-fit">
+                  <Printer className="h-8 w-8 text-slate-600" />
+                </div>
+                <CardTitle className="text-xl">Impressão & Comanda</CardTitle>
+                <CardDescription>
+                  Impressão automática, som e tamanhos de fonte
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button asChild className="w-full">
+                  <Link to="/impressao">Acessar</Link>
+                </Button>
+              </CardContent>
+            </Card>
+
             <Card className="hover:shadow-lg transition-shadow cursor-pointer">
               <CardHeader className="text-center">
                 <div className="mx-auto mb-4 p-3 bg-indigo-100 rounded-full w-fit">

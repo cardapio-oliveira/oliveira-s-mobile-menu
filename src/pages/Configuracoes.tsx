@@ -12,6 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Clock, RefreshCw, MessageCircle, Bell, ShieldCheck, Radio, Activity, Printer, CreditCard, Home, Volume2, Upload, Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { invalidateComunicacaoMetaCache } from "@/utils/webhookPayload";
+import { setPrintCanhotoCache } from "@/utils/printUtils";
 
 const Configuracoes = () => {
   const navigate = useNavigate();
@@ -39,6 +40,8 @@ const Configuracoes = () => {
   const [savingAutoPrintToggle, setSavingAutoPrintToggle] = useState(false);
   const [autoPrintOnNewOrder, setAutoPrintOnNewOrder] = useState(true);
   const [savingAutoPrintNewOrder, setSavingAutoPrintNewOrder] = useState(false);
+  const [imprimirCanhoto, setImprimirCanhoto] = useState(true);
+  const [savingCanhoto, setSavingCanhoto] = useState(false);
   const [somNovoPedidoEnabled, setSomNovoPedidoEnabled] = useState(false);
   const [savingSomToggle, setSavingSomToggle] = useState(false);
   const [somNovoPedidoUrl, setSomNovoPedidoUrl] = useState("");
@@ -124,7 +127,7 @@ const Configuracoes = () => {
       const { data, error } = await supabase
         .from("configuracoes")
         .select("chave, valor")
-        .in("chave", ["cron_ga4_schedule", "webhook_chatassistant", "mensagem_atendimento", "webhook_status_pedido", "webhook_autenticacao", "webhook_eventos", "webhook_fidelidade", "tempo_disparo_abandoned_cart", "whatsapp_verification_enabled", "comunicacao_instancia", "comunicacao_apikey", "auto_print_on_accept", "auto_print_on_new_order", "stripe_enabled", "stripe_mode", "stripe_publishable_key", "stripe_secret_key", "stripe_webhook_secret", "payment_card_delivery_enabled", "payment_cash_enabled", "pagina_inicial", "som_novo_pedido_enabled", "som_novo_pedido_url"]);
+        .in("chave", ["cron_ga4_schedule", "webhook_chatassistant", "mensagem_atendimento", "webhook_status_pedido", "webhook_autenticacao", "webhook_eventos", "webhook_fidelidade", "tempo_disparo_abandoned_cart", "whatsapp_verification_enabled", "comunicacao_instancia", "comunicacao_apikey", "auto_print_on_accept", "auto_print_on_new_order", "stripe_enabled", "stripe_mode", "stripe_publishable_key", "stripe_secret_key", "stripe_webhook_secret", "payment_card_delivery_enabled", "payment_cash_enabled", "pagina_inicial", "som_novo_pedido_enabled", "som_novo_pedido_url", "imprimir_canhoto"]);
 
       if (error) throw error;
 
@@ -143,6 +146,7 @@ const Configuracoes = () => {
           if (row.chave === "comunicacao_apikey" && row.valor) setComunicacaoApikey(row.valor);
           if (row.chave === "auto_print_on_accept") setAutoPrintOnAccept(row.valor !== "false");
           if (row.chave === "auto_print_on_new_order") setAutoPrintOnNewOrder(row.valor !== "false");
+          if (row.chave === "imprimir_canhoto") { setImprimirCanhoto(row.valor !== "false"); setPrintCanhotoCache(row.valor !== "false"); }
           if (row.chave === "som_novo_pedido_enabled") setSomNovoPedidoEnabled(row.valor === "true");
           if (row.chave === "som_novo_pedido_url" && row.valor) setSomNovoPedidoUrl(row.valor);
           if (row.chave === "stripe_enabled") setStripeEnabled(row.valor === "true");
@@ -547,186 +551,19 @@ const Configuracoes = () => {
           </CardContent>
         </Card>
 
-        {/* Impressão Automática */}
+        {/* Impressão movida para página própria */}
         <Card>
           <CardHeader>
             <div className="flex items-center gap-3">
               <Printer className="h-6 w-6 text-primary" />
               <div>
-                <CardTitle>Impressão Automática</CardTitle>
-                <CardDescription>Define quando o pedido será impresso automaticamente.</CardDescription>
+                <CardTitle>Impressão & Alertas</CardTitle>
+                <CardDescription>Para ajustar impressão automática, alertas sonoros e tamanhos de fonte, acesse a página de Impressão.</CardDescription>
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-              <div className="space-y-0.5 pr-4">
-                <Label htmlFor="auto_print_new_order_toggle" className="text-base">Imprimir automaticamente ao chegar o pedido</Label>
-                <p className="text-sm text-muted-foreground">
-                  Quando habilitado, todo novo pedido recebido na tela de pedidos é impresso automaticamente.
-                </p>
-              </div>
-              <Switch
-                id="auto_print_new_order_toggle"
-                checked={autoPrintOnNewOrder}
-                disabled={savingAutoPrintNewOrder}
-                onCheckedChange={async (checked) => {
-                  setSavingAutoPrintNewOrder(true);
-                  const prev = autoPrintOnNewOrder;
-                  setAutoPrintOnNewOrder(checked);
-                  try {
-                    const { error } = await supabase
-                      .from("configuracoes")
-                      .upsert(
-                        { chave: "auto_print_on_new_order", valor: checked ? "true" : "false", updated_at: new Date().toISOString() },
-                        { onConflict: "chave" }
-                      );
-                    if (error) throw error;
-                    toast({ title: "Sucesso!", description: `Impressão ao chegar o pedido ${checked ? "habilitada" : "desabilitada"}.` });
-                  } catch (error: any) {
-                    setAutoPrintOnNewOrder(prev);
-                    toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-                  } finally {
-                    setSavingAutoPrintNewOrder(false);
-                  }
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-              <div className="space-y-0.5 pr-4">
-                <Label htmlFor="auto_print_toggle" className="text-base">Imprimir ao clicar em "Aceito"</Label>
-                <p className="text-sm text-muted-foreground">
-                  Quando desabilitado, clicar em "Aceito" não dispara a impressão automática (a impressão automática ao chegar novo pedido continua ativa).
-                </p>
-              </div>
-              <Switch
-                id="auto_print_toggle"
-                checked={autoPrintOnAccept}
-                disabled={savingAutoPrintToggle}
-                onCheckedChange={async (checked) => {
-                  setSavingAutoPrintToggle(true);
-                  const prev = autoPrintOnAccept;
-                  setAutoPrintOnAccept(checked);
-                  try {
-                    const { error } = await supabase
-                      .from("configuracoes")
-                      .upsert(
-                        { chave: "auto_print_on_accept", valor: checked ? "true" : "false", updated_at: new Date().toISOString() },
-                        { onConflict: "chave" }
-                      );
-                    if (error) throw error;
-                    toast({ title: "Sucesso!", description: `Impressão ao aceitar ${checked ? "habilitada" : "desabilitada"}.` });
-                  } catch (error: any) {
-                    setAutoPrintOnAccept(prev);
-                    toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-                  } finally {
-                    setSavingAutoPrintToggle(false);
-                  }
-                }}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Som de novo pedido */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <Volume2 className="h-6 w-6 text-primary" />
-              <div>
-                <CardTitle>Som de Novo Pedido</CardTitle>
-                <CardDescription>Toca um alerta sonoro na tela de pedidos quando chega um novo pedido.</CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
-              <div className="space-y-0.5 pr-4">
-                <Label htmlFor="som_novo_pedido_toggle" className="text-base">Tocar Som ao Chegar Pedido</Label>
-                <p className="text-sm text-muted-foreground">
-                  Quando habilitado, o som abaixo é reproduzido a cada novo pedido recebido.
-                </p>
-              </div>
-              <Switch
-                id="som_novo_pedido_toggle"
-                checked={somNovoPedidoEnabled}
-                disabled={savingSomToggle}
-                onCheckedChange={async (checked) => {
-                  setSavingSomToggle(true);
-                  const prev = somNovoPedidoEnabled;
-                  setSomNovoPedidoEnabled(checked);
-                  try {
-                    await saveConfigValue("som_novo_pedido_enabled", checked ? "true" : "false");
-                    toast({ title: "Sucesso!", description: `Som ao chegar pedido ${checked ? "habilitado" : "desabilitado"}.` });
-                  } catch (error: any) {
-                    setSomNovoPedidoEnabled(prev);
-                    toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-                  } finally {
-                    setSavingSomToggle(false);
-                  }
-                }}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="som_novo_pedido_url">URL do som</Label>
-              <Input
-                id="som_novo_pedido_url"
-                value={somNovoPedidoUrl}
-                onChange={(e) => setSomNovoPedidoUrl(e.target.value)}
-                placeholder="https://.../alerta.mp3"
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  onClick={async () => {
-                    setSavingSomUrl(true);
-                    try {
-                      await saveConfigValue("som_novo_pedido_url", somNovoPedidoUrl.trim());
-                      toast({ title: "Sucesso!", description: "URL do som salva." });
-                    } catch (error: any) {
-                      toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
-                    } finally {
-                      setSavingSomUrl(false);
-                    }
-                  }}
-                  disabled={savingSomUrl}
-                >
-                  {savingSomUrl ? "Salvando..." : "Salvar URL"}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() => somFileInputRef.current?.click()}
-                  disabled={uploadingSom}
-                >
-                  <Upload className="h-4 w-4 mr-2" />
-                  {uploadingSom ? "Enviando..." : "Upload do som"}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={!somNovoPedidoUrl.trim()}
-                  onClick={() => {
-                    const audio = new Audio(somNovoPedidoUrl.trim());
-                    audio.play().catch(() =>
-                      toast({ title: "Não foi possível tocar", description: "Verifique a URL do som.", variant: "destructive" })
-                    );
-                  }}
-                >
-                  <Play className="h-4 w-4 mr-2" />
-                  Testar
-                </Button>
-              </div>
-              <input
-                ref={somFileInputRef}
-                type="file"
-                accept="audio/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleSomUpload(file);
-                }}
-              />
-            </div>
+          <CardContent>
+            <Button onClick={() => navigate("/impressao")}>Abrir página de Impressão</Button>
           </CardContent>
         </Card>
 

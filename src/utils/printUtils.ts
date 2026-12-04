@@ -27,7 +27,9 @@ const translatePaymentMethod = (method: Order["paymentMethod"]) => {
     card: "Cartão",
     cash: "Dinheiro",
     pix: "PIX",
-    payroll_discount: "Desconto em Folha"
+    payroll_discount: "Desconto em Folha",
+    pix_mesa: "PIX (Salão)",
+    cobranca_mesa: "Cobrança na Mesa"
   };
   return methodMap[method] || method;
 };
@@ -68,8 +70,113 @@ declare global {
   }
 }
 
+// Configuração "Imprimir Canhoto" (cache local para impressão instantânea; padrão: ligado)
+const CANHOTO_CACHE_KEY = "imprimir_canhoto";
+export const getPrintCanhotoCache = (): boolean => {
+  try {
+    return localStorage.getItem(CANHOTO_CACHE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+};
+export const setPrintCanhotoCache = (enabled: boolean) => {
+  try {
+    localStorage.setItem(CANHOTO_CACHE_KEY, enabled ? "true" : "false");
+  } catch { /* ignore */ }
+};
+const refreshPrintCanhotoCache = async () => {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase
+      .from("configuracoes")
+      .select("valor")
+      .eq("chave", "imprimir_canhoto")
+      .maybeSingle();
+    if (data) setPrintCanhotoCache(data.valor !== "false");
+  } catch { /* mantém cache */ }
+};
+
+// Tamanhos de fonte da comanda (cache local + banco: chave comanda_font_sizes)
+export type ComandaFontSizes = {
+  mesa: number; cabecalho: number; resumo: number; cliente: number; produtos: number;
+  sabores: number; observacoes: number; troco: number; total: number; rodape: number;
+  canhotoTitulo: number; canhotoInformacoes: number; canhotoDestaque: number; canhotoData: number;
+};
+export const DEFAULT_COMANDA_FONT_SIZES: ComandaFontSizes = {
+  mesa: 28, cabecalho: 14, resumo: 12, cliente: 11, produtos: 12,
+  sabores: 11, observacoes: 12, troco: 13, total: 16, rodape: 9,
+  canhotoTitulo: 15, canhotoInformacoes: 13, canhotoDestaque: 15, canhotoData: 10,
+};
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 36;
+const FONT_CACHE_KEY = "comanda_font_sizes";
+export const normalizeComandaFontSizes = (raw: unknown): ComandaFontSizes => {
+  const out = { ...DEFAULT_COMANDA_FONT_SIZES };
+  if (raw && typeof raw === "object") {
+    (Object.keys(out) as (keyof ComandaFontSizes)[]).forEach((k) => {
+      const v = Number((raw as Record<string, unknown>)[k]);
+      if (Number.isFinite(v)) out[k] = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(v)));
+    });
+  }
+  return out;
+};
+export const getComandaFontSizes = (): ComandaFontSizes => {
+  try {
+    const raw = localStorage.getItem(FONT_CACHE_KEY);
+    return normalizeComandaFontSizes(raw ? JSON.parse(raw) : null);
+  } catch {
+    return { ...DEFAULT_COMANDA_FONT_SIZES };
+  }
+};
+export const setComandaFontSizesCache = (sizes: ComandaFontSizes) => {
+  try { localStorage.setItem(FONT_CACHE_KEY, JSON.stringify(sizes)); } catch { /* ignore */ }
+};
+const refreshComandaFontSizesCache = async () => {
+  try {
+    const { supabase } = await import("@/integrations/supabase/client");
+    const { data } = await supabase.from("configuracoes").select("valor").eq("chave", FONT_CACHE_KEY).maybeSingle();
+    if (data?.valor) setComandaFontSizesCache(normalizeComandaFontSizes(JSON.parse(data.valor)));
+  } catch { /* mantém cache */ }
+};
+
+// Pedido completo de exemplo (simulador e impressão de teste)
+export const SAMPLE_PRINT_ORDER = {
+  id: "a1b2c3d4-0000-0000-0000-000000000000",
+  createdAt: new Date().toISOString(),
+  customerName: "Cliente Exemplo",
+  customerPhone: "(11) 99999-0000",
+  address: "Rua das Flores, 123 - Centro",
+  paymentMethod: "cash",
+  changeFor: 100,
+  origem: "salao",
+  mesa: 4,
+  subtotal: 82,
+  discount: 8.2,
+  total: 73.8,
+  items: [
+    {
+      id: "p1", name: "Pizza Meio a Meio", quantity: 1, price: 58, category: "Pizzas",
+      isHalfPizza: true,
+      combination: { sabor1: { name: "Calabresa" }, sabor2: { name: "Frango c/ Catupiry" } },
+      selectedVariations: [{ groupId: "g1", groupName: "Adicionais", variations: [
+        { variationId: "v1", name: "Bacon", quantity: 1, additionalPrice: 4, halfSelection: "half1" },
+        { variationId: "v2", name: "Cebola", quantity: 1, additionalPrice: 0, halfSelection: "whole" },
+      ] }],
+      selectedBorder: { id: "b1", name: "Catupiry", additionalPrice: 8 },
+      itemObservation: "Sem orégano, bem assada",
+    },
+    { id: "e1", name: "Esfiha Aberta de Carne", quantity: 2, price: 6, category: "Esfihas" },
+  ],
+} as unknown as Order;
+
+export const printTestOrder = () => printOrder(SAMPLE_PRINT_ORDER);
+
 // Função principal para imprimir o pedido
-export const printOrder = (order: Order) => {
+export const printOrder = (order: Order) => sendToPrinter(buildOrderPrintHtml(order));
+
+export const buildOrderPrintHtml = (order: Order, fs: ComandaFontSizes = getComandaFontSizes(), includeCanhoto: boolean = getPrintCanhotoCache()) => {
+  const shortOrderCode = String(order.id).substring(0, 6);
+
   // Observações do modal do item (itemObservation), exibidas no rodapé da comanda
   const itemObservations = (order.items || [])
     .filter(item => item.itemObservation && item.itemObservation.trim() !== '')
@@ -83,7 +190,7 @@ export const printOrder = (order: Order) => {
     <html>
     <head>
       <meta charset="UTF-8">
-      <title>Pedido #${order.id}</title>
+      <title>Pedido #${shortOrderCode}</title>
       <style>
         @page {
           size: auto;
@@ -255,12 +362,59 @@ export const printOrder = (order: Order) => {
           padding-top: 4px;
           color: #666;
         }
+
+        .cut-line {
+          margin-top: 10px;
+          text-align: center;
+          font-size: 11px;
+          font-weight: bold;
+          white-space: nowrap;
+          overflow: hidden;
+        }
+
+        .stub {
+          padding-top: 6px;
+          line-height: 1.35;
+        }
+
+        .stub-title {
+          text-align: center;
+          font-weight: bold;
+          margin-bottom: 6px;
+        }
+
+        .stub-row {
+          margin-bottom: 5px;
+        }
+
+        .stub-highlight {
+          font-weight: bold;
+        }
+
+        .stub-date {
+        }
+        .mesa-destaque { border:3px solid #000; text-align:center; font-weight:900; padding:6px; margin-bottom:8px; font-size:${fs.mesa}px; }
+        .header h1 { font-size:${fs.cabecalho}px; }
+        .header h2, .summary-row { font-size:${fs.resumo}px; }
+        .order-info { font-size:${fs.cliente}px; }
+        .category-title, .item-title { font-size:${fs.produtos}px; }
+        .item-combination, .sub-row, .item-values { font-size:${fs.sabores}px; }
+        .sub-label { font-size:${Math.max(8, fs.sabores - 1)}px; }
+        .order-observations { font-size:${fs.observacoes}px; }
+        .order-observations.troco { font-size:${fs.troco}px; }
+        .summary-row.total-final { font-size:${fs.total}px; }
+        .footer { font-size:${fs.rodape}px; }
+        .stub { font-size:${fs.canhotoInformacoes}px; }
+        .stub-title { font-size:${fs.canhotoTitulo}px; }
+        .stub-highlight { font-size:${fs.canhotoDestaque}px; }
+        .stub-date { font-size:${fs.canhotoData}px; }
       </style>
     </head>
     <body>
+      ${order.origem === "salao" && order.mesa ? `<div class="mesa-destaque">MESA ${order.mesa} - SALÃO</div>` : ""}
       <div class="header">
         <h1>Comanda de Pedido</h1>
-        <h2>Pedido #${order.id}</h2>
+        <h2>Pedido #${shortOrderCode}</h2>
       </div>
 
       <div class="order-info">
@@ -377,13 +531,40 @@ export const printOrder = (order: Order) => {
         </div>
       ` : ''}
 
+      ${order.paymentMethod === 'cash' && order.changeFor != null && Number(order.changeFor) > 0 ? `
+        <div class="order-observations troco">
+          <strong>Troco para:</strong> R$ ${Number(order.changeFor).toFixed(2).replace('.', ',')} (levar R$ ${(Number(order.changeFor) - (order.total || 0)).toFixed(2).replace('.', ',')})
+        </div>
+      ` : ''}
+
       <div class="footer">
         ${new Date().toLocaleString('pt-BR')}
       </div>
+
+      ${includeCanhoto ? `
+        <div class="cut-line">-------&gt;&nbsp; CORTE AQUI &nbsp;&lt;-------</div>
+        <div class="stub">
+          <div class="stub-title">* Canhoto de Entrega *</div>
+          <div class="stub-row">Pedido: <strong class="stub-highlight">${shortOrderCode}</strong> <span class="stub-date">${formatDate(order.createdAt as string)}</span></div>
+          <div class="stub-row">Cliente: <strong>${order.customerName || ''}</strong></div>
+          <div class="stub-row">Telefone: <strong>${order.customerPhone || ''}</strong></div>
+          ${order.origem === "salao" && order.mesa
+            ? `<div class="stub-row"><strong>MESA ${order.mesa} - SALÃO</strong></div>`
+            : `<div class="stub-row"><strong>${order.address || ''}</strong></div>`}
+          <div class="stub-row">TOTAL: <strong class="stub-highlight">R$ ${(order.total || 0).toFixed(2).replace('.', ',')}</strong></div>
+          <div class="stub-row">Pagamento: <strong>${String(translatePaymentMethod(order.paymentMethod) || '').toUpperCase()}</strong></div>
+          ${order.paymentMethod === 'cash' && order.changeFor != null && Number(order.changeFor) > 0 ? `
+            <div class="stub-row">Troco para: <strong>R$ ${Number(order.changeFor).toFixed(2).replace('.', ',')}</strong></div>
+          ` : ''}
+        </div>
+      ` : ''}
     </body>
     </html>
   `;
+  return printContent;
+};
 
+const sendToPrinter = (printContent: string) => {
   // Dentro do Electron com ponte de impressão configurada: imprime direto,
   // sem abrir a janela de confirmação do sistema.
   if (window.electronPrint?.printSilent) {
@@ -444,6 +625,7 @@ export const printOrder = (order: Order) => {
 
 /** Imprime garantindo que cada item tenha a categoria resolvida (inclusive pedidos antigos). */
 export const printOrderWithCategories = async (order: Order) => {
+  await Promise.all([refreshPrintCanhotoCache(), refreshComandaFontSizesCache()]);
   try {
     const enriched = await enrichOrderWithCategories(order);
     printOrder(enriched);

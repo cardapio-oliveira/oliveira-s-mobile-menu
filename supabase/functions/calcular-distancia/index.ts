@@ -24,8 +24,14 @@ serve(async (req) => {
     if (!apiKey) {
       console.error("DISTANCE_MATRIX_API_KEY not configured");
       return new Response(
-        JSON.stringify({ error: "API key de distância não configurada" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({
+          error: "O cálculo de distância está temporariamente indisponível. Escolha retirada ou tente novamente mais tarde.",
+          error_code: "DISTANCE_SERVICE_NOT_CONFIGURED",
+        }),
+        // Configuração ausente é um estado operacional esperado, não uma falha
+        // interna. A resposta 200 permite que o checkout mostre o aviso sem
+        // acionar a tela global de erro do cliente.
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
