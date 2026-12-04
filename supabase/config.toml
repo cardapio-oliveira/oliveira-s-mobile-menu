@@ -1,4 +1,4 @@
-project_id = "aealgiyzbenbhhftwkxb"
+project_id = "aoiivlzufzqqyqolkjgq"
 
 [functions.registrar-uso-cupom]
 verify_jwt = false
