@@ -1,3 +1,4 @@
+import DeviceMetrics from "@/components/admin/DeviceMetrics";
 import { startOfDay, endOfDay } from "date-fns";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -84,6 +85,7 @@ import { cn } from "@/lib/utils";
 interface MetricCardProps {
   label: string;
   value: string;
+  subtitle?: string;
   change?: string | null;
   isPositive?: boolean;
   className?: string;
@@ -95,6 +97,7 @@ interface MetricCardProps {
 const MetricCard: React.FC<MetricCardProps> = ({
   label,
   value,
+  subtitle,
   change,
   isPositive = true,
   className,
@@ -123,6 +126,11 @@ const MetricCard: React.FC<MetricCardProps> = ({
       </div>
       <div>
         <span className="block text-base font-bold tracking-tight whitespace-nowrap">{value}</span>
+        {subtitle ? (
+          <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
+            {subtitle}
+          </span>
+        ) : null}
         <div className="flex items-center justify-between gap-3 mt-2">
           {change ? (
             <span
@@ -352,6 +360,13 @@ const MarketingMetrics: React.FC = () => {
         range: {
           from: startOfMonth(today),
           to: endOfMonth(today),
+        },
+      },
+      {
+        label: "Últimos 7 dias",
+        range: {
+          from: subDays(today, 6),
+          to: today,
         },
       },
       {
@@ -1230,6 +1245,7 @@ const MarketingMetrics: React.FC = () => {
               <SelectItem value="vendas">Vendas</SelectItem>
               <SelectItem value="produtos">Produtos</SelectItem>
               <SelectItem value="funil">Funil</SelectItem>
+              <SelectItem value="dispositivos">Dispositivos</SelectItem>
               <SelectItem value="ga4">Google Analytics</SelectItem>
             </SelectContent>
           </Select>
@@ -1868,6 +1884,11 @@ const MarketingMetrics: React.FC = () => {
                       ? `${productRanking.topViewed[0].productName} — ${formatNumber(productRanking.topViewed[0].value)}`
                       : "Sem dados"
                 }
+                subtitle={
+                  !productsLoading && productRanking?.topViewed[0]
+                    ? `Categoria: ${productRanking.topViewed[0].categoryName}`
+                    : undefined
+                }
                 selected={selectedProductMetric === "productViews"}
                 onClick={() => {
                   setSelectedProductMetric("productViews");
@@ -1883,6 +1904,11 @@ const MarketingMetrics: React.FC = () => {
                     : productRanking?.topSold[0]
                       ? `${productRanking.topSold[0].productName} — ${formatNumber(productRanking.topSold[0].value)}`
                       : "Sem dados"
+                }
+                subtitle={
+                  !productsLoading && productRanking?.topSold[0]
+                    ? `Categoria: ${productRanking.topSold[0].categoryName}`
+                    : undefined
                 }
                 selected={selectedProductMetric === "productSales"}
                 onClick={() => {
@@ -1929,11 +1955,16 @@ const MarketingMetrics: React.FC = () => {
                     ).map((row, i) => (
                       <div
                         key={row.productId}
-                        className="flex items-center justify-between gap-3 border-b border-border pb-2 last:border-0 text-sm"
+                        className="flex items-start justify-between gap-3 border-b border-border pb-2 last:border-0 text-sm"
                       >
-                        <span className="truncate">
-                          <span className="text-muted-foreground mr-2">{i + 1}.</span>
-                          {row.productName}
+                        <span className="min-w-0">
+                          <span className="block truncate">
+                            <span className="text-muted-foreground mr-2">{i + 1}.</span>
+                            {row.productName}
+                          </span>
+                          <span className="block text-xs font-medium text-muted-foreground">
+                            {row.categoryName}
+                          </span>
                         </span>
                         <span className="font-bold whitespace-nowrap">
                           {row.value.toLocaleString("pt-BR")}
@@ -2014,6 +2045,10 @@ const MarketingMetrics: React.FC = () => {
               </CardContent>
             </Card>
           </>
+        )}
+
+        {metricType === "dispositivos" && dateRange?.from && dateRange?.to && (
+          <DeviceMetrics from={dateRange.from} to={dateRange.to} />
         )}
 
         {metricType === "funil" && (

@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Store, Info as InfoIcon } from "lucide-react";
+import { ArrowLeft, Store, Info as InfoIcon, Phone, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLayoutSettings } from "@/hooks/useLayoutSettings";
 import StoreStatusBadge from "@/components/StoreStatusBadge";
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_SCHEDULE, DAY_NAMES, WeekSchedule } from "@/hooks/useStoreOpen";
+import { formatCep, formatPhoneLocalBr } from "@/utils/phoneUtils";
 
 const DEFAULT_SOBRE =
   'Faça seu pedido pelo nosso cardápio digital: escolha os itens, adicione ao carrinho e finalize em poucos cliques. Acompanhe o status do seu pedido na aba "Pedidos" e acumule recompensas no nosso plano de fidelidade.';
@@ -47,10 +48,12 @@ const Info: React.FC = () => {
       ? { ...DEFAULT_SCHEDULE, ...empresa.horarios_funcionamento }
       : DEFAULT_SCHEDULE;
 
-  const enderecoLinha1 = [empresa?.rua && empresa?.numero ? `${empresa.rua}, ${empresa.numero}` : empresa?.rua, empresa?.bairro, empresa?.cidade]
+  const cepLinha = empresa?.cep ? `CEP ${formatCep(empresa.cep)}` : "";
+  const enderecoLinha = [empresa?.rua && empresa?.numero ? `${empresa.rua}, ${empresa.numero}` : empresa?.rua, empresa?.bairro, empresa?.cidade]
     .filter(Boolean)
     .join(" - ");
-  const contatoLinha = [empresa?.cep, empresa?.telefone, empresa?.whatsapp].filter(Boolean).join("    ");
+  const temTelefone = Boolean(empresa?.telefone);
+  const temWhatsapp = Boolean(empresa?.whatsapp);
 
   return (
     <div className="min-h-screen pb-8" style={{ backgroundColor: settings.cor_background }}>
@@ -86,11 +89,23 @@ const Info: React.FC = () => {
               <StoreStatusBadge />
             </div>
 
-            {enderecoLinha1 && (
-              <p className="text-sm text-muted-foreground">{enderecoLinha1}</p>
-            )}
-            {contatoLinha && (
-              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{contatoLinha}</p>
+            {cepLinha && <p className="text-sm text-muted-foreground">{cepLinha}</p>}
+            {enderecoLinha && <p className="text-sm text-muted-foreground">{enderecoLinha}</p>}
+            {(temTelefone || temWhatsapp) && (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
+                {temTelefone && (
+                  <span className="flex items-center gap-2">
+                    <Phone className="h-4 w-4 shrink-0" />
+                    {formatPhoneLocalBr(empresa?.telefone)}
+                  </span>
+                )}
+                {temWhatsapp && (
+                  <span className="flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 shrink-0" />
+                    {formatPhoneLocalBr(empresa?.whatsapp)}
+                  </span>
+                )}
+              </div>
             )}
             {empresa?.cnpj && (
               <p className="text-sm text-muted-foreground">CNPJ {empresa.cnpj}</p>
@@ -125,6 +140,17 @@ const Info: React.FC = () => {
             </p>
           </CardContent>
         </Card>
+
+        <div className="text-center pt-2">
+          <button
+            type="button"
+            onClick={() => navigate("/politica-de-privacidade")}
+            className="text-xs underline opacity-70 hover:opacity-100"
+            style={{ color: settings.cor_fonte }}
+          >
+            Política de Privacidade
+          </button>
+        </div>
       </div>
     </div>
   );
