@@ -45,7 +45,7 @@ const statusColors: Record<string, string> = {
 };
 
 const statusLabels: Record<string, string> = {
-  pending: "Recebido",
+  pending: "Aguardando Confirmação",
   confirmed: "Confirmado",
   preparing: "Em Produção",
   ready: "Pronto",
@@ -306,7 +306,7 @@ const MeusPedidos = () => {
                   {/* ID do Pedido + Status */}
                   <div className="flex items-center justify-between mb-3">
                     <div className="font-semibold text-lg">
-                      ID Pedido: {formatOrderId(order.id)}
+                      Pedido #{formatOrderId(order.id)}
                     </div>
                     <Badge className={statusColors[order.status] || "bg-muted text-muted-foreground"}>
                       {statusLabels[order.status] || order.status}
@@ -405,6 +405,7 @@ const MeusPedidos = () => {
                         <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
                           <Clock className="h-4 w-4 flex-shrink-0" />
                           <span>{formatDate(order.createdAt)}</span>
+                          <span className="font-mono">#{formatOrderId(order.id)}</span>
                           <Badge className={statusColors[order.status] || "bg-muted text-muted-foreground"}>
                             {statusLabels[order.status] || order.status}
                           </Badge>

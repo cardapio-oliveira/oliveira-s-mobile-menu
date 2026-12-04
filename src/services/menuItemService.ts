@@ -34,6 +34,7 @@ type Row = {
   submenu_description: string | null;
   submenu_item_ids: string[] | null;
   hidden_in_menu?: boolean | null;
+  ignore_size_template?: boolean | null;
   display_order?: number | null;
 };
 
@@ -70,6 +71,7 @@ const fromRow = (r: Row): MenuItem => ({
   submenuDescription: r.submenu_description ?? undefined,
   submenuItemIds: r.submenu_item_ids ?? [],
   hiddenInMenu: r.hidden_in_menu ?? false,
+  ignoreSizeTemplate: r.ignore_size_template ?? false,
 });
 
 const withOrder = (r: Row): MenuItem => ({ ...fromRow(r), displayOrder: r.display_order ?? 0 });
@@ -113,6 +115,7 @@ const toRow = (m: MenuItem) => ({
   submenu_description: m.submenuDescription?.trim() ? m.submenuDescription.trim() : null,
   submenu_item_ids: m.submenuItemIds ?? [],
   hidden_in_menu: m.hiddenInMenu ?? false,
+  ignore_size_template: m.ignoreSizeTemplate ?? false,
   display_order: m.displayOrder ?? 0,
   deeplink: buildDeeplink(m.id),
 });
@@ -133,7 +136,7 @@ export const getAllMenuItems = async (): Promise<MenuItem[]> => {
   }
   if (_allMenuItemsInFlight) return _allMenuItemsInFlight;
   _allMenuItemsInFlight = (async () => {
-    const cols = "id, name, description, price, cost, image, category, additional_categories, popular, available, has_variations, variation_groups, price_from, tipo, permite_combinacao, max_sabores, is_half_pizza, combination, pizza_borders, borders_position, pizza_sizes, frete_gratis, sku, weight_g, length_cm, width_cm, height_cm, stock, submenu_name, submenu_description, submenu_item_ids, hidden_in_menu, display_order";
+    const cols = "id, name, description, price, cost, image, category, additional_categories, popular, available, has_variations, variation_groups, price_from, tipo, permite_combinacao, max_sabores, is_half_pizza, combination, pizza_borders, borders_position, pizza_sizes, frete_gratis, sku, weight_g, length_cm, width_cm, height_cm, stock, submenu_name, submenu_description, submenu_item_ids, hidden_in_menu, ignore_size_template, display_order";
     const { data, error } = await supabase.from("menu_items").select(cols).order("display_order", { ascending: true });
     if (error) {
       _allMenuItemsInFlight = null;
@@ -226,4 +229,11 @@ export const cleanupPopularItems = async (): Promise<{ cleaned: number; total: n
 
 export const seedMenuItems = async (menuItems: MenuItem[]): Promise<void> => {
   for (const item of menuItems) await saveMenuItem(item);
+};
+
+export const setMenuItemsAvailability = async (ids: string[], available: boolean): Promise<void> => {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from("menu_items").update({ available }).in("id", ids);
+  if (error) throw error;
+  invalidateMenuItemsCache();
 };

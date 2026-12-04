@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { Edit, Trash2, ArrowUp, ArrowDown, Star } from "lucide-react";
+import { categorySlug } from "@/utils/categorySlug";
+import { Link2, Edit, Trash2, ArrowUp, ArrowDown, Star } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getSizeTemplates } from "@/services/sizeTemplateService";
+import { Ruler } from "lucide-react";
 import { deleteCategory, updateCategory } from "@/services/categoryService";
 
 interface CategoryListProps {
@@ -23,6 +27,8 @@ export const CategoryList = ({
 }: CategoryListProps) => {
   const { toast } = useToast();
   const [isReordering, setIsReordering] = useState(false);
+  const { data: templates = [] } = useQuery({ queryKey: ["size-templates"], queryFn: getSizeTemplates });
+  const templateName = (id?: string | null) => (id ? templates.find((t) => t.id === id)?.name : undefined);
 
   // Sort categories by order
   const sortedCategories = [...categories].sort((a, b) => {
@@ -155,6 +161,7 @@ export const CategoryList = ({
                 <TableHead>Ordem</TableHead>
                 <TableHead>Exibir</TableHead>
                 <TableHead>No menu</TableHead>
+                <TableHead>Pausada</TableHead>
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
@@ -167,6 +174,18 @@ export const CategoryList = ({
                       <div className="flex items-center gap-2">
                         {isPopular && <Star className="h-4 w-4 text-primary fill-primary" />}
                         <span>{category.name}</span>
+                        {templateName(category.sizeTemplateId) && (
+                          <span
+                            className="inline-flex items-center gap-1 text-xs rounded bg-primary/10 text-primary px-1.5 py-0.5"
+                            title="Conjunto de tamanhos usado por esta categoria"
+                          >
+                            <Ruler className="h-3 w-3" />
+                            {templateName(category.sizeTemplateId)}
+                          </span>
+                        )}
+                        {category.paused && (
+                          <span className="text-xs rounded bg-destructive/10 text-destructive px-1.5 py-0.5">Pausada</span>
+                        )}
                         {isPopular && (
                           <span className="text-xs text-muted-foreground">(fixa)</span>
                         )}
@@ -197,6 +216,24 @@ export const CategoryList = ({
                         }}
                       />
                     </TableCell>
+                    <TableCell>
+                      <Switch
+                        checked={category.paused === true}
+                        onCheckedChange={async (checked) => {
+                          try {
+                            await updateCategory({ ...category, paused: checked });
+                            toast({
+                              title: checked ? "Categoria pausada" : "Categoria reativada",
+                              description: `Os produtos de "${category.name}" ${checked ? "aparecerão como indisponíveis" : "voltaram a ficar disponíveis"} no cardápio.`,
+                            });
+                            await onDataChange();
+                          } catch (e) {
+                            console.error(e);
+                            toast({ title: "Erro", description: "Falha ao atualizar.", variant: "destructive" });
+                          }
+                        }}
+                      />
+                    </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button
@@ -214,6 +251,22 @@ export const CategoryList = ({
                           disabled={isReordering || sortedCategories.indexOf(category) === sortedCategories.length - 1}
                         >
                           <ArrowDown className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="Copiar link da categoria"
+                          onClick={async () => {
+                            const url = `${window.location.origin}/cardapio?cat=${categorySlug(category.name)}`;
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              toast({ title: "Link copiado", description: url });
+                            } catch {
+                              toast({ title: "Link da categoria", description: url });
+                            }
+                          }}
+                        >
+                          <Link2 className="h-4 w-4" />
                         </Button>
                         <Button
                           size="sm"

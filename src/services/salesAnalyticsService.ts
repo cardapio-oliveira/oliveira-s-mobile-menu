@@ -1,5 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { cachedFetch } from "@/services/queryCache";
+import { aggregateBuyerProfile, aggregateCampaignBuyers, type BuyerOrder, type BuyerEvent } from "./buyerClassification";
+export type { BuyerProfile, BuyerSegment } from "./buyerClassification";
+import type { BuyerProfile } from "./buyerClassification";
 
 type SalesOrderRow = {
   data_criacao: string | null;
@@ -179,27 +182,19 @@ export interface SalesByCampaignRow {
   campaign: string;
   orders: number;
   revenue: number;
+  newCustomers: number;
+  classifiedOrders: number;
+  newCustomerPercent: number | null;
+  predominantProfile: string | null;
+  ltvRevenue: number;
+  avgLtv: number | null;
 }
 
 export const fetchSalesByCampaign = async (startDate: string, endDate: string): Promise<SalesByCampaignRow[]> => {
-  const data = await fetchSalesOrders(startDate, endDate, "data_criacao, utm_campaign, valor_total, status_atual");
-
-  const map = new Map<string, { orders: number; revenue: number }>();
-  data.forEach((row) => {
-    const campaign = row.utm_campaign?.trim();
-    if (!campaign) return;
-
-    const existing = map.get(campaign) || { orders: 0, revenue: 0 };
-    map.set(campaign, {
-      orders: existing.orders + 1,
-      revenue: existing.revenue + Number(row.valor_total || 0),
-    });
-  });
-
-  return Array.from(map.entries())
-    .map(([campaign, value]) => ({ campaign, ...value }))
-    .sort((a, b) => b.revenue - a.revenue)
-  .slice(0, 10);
+  const { startIso, endIso } = buildUtcRangeFromLocalDates(startDate, endDate);
+  // Full history to date: LTV counts every later purchase of customers acquired in the period.
+  const history = await fetchBuyerHistory("9999-12-31T23:59:59.999Z");
+  return aggregateCampaignBuyers(history.filter(order => !!order.data_criacao && order.data_criacao >= startIso && order.data_criacao <= endIso), history);
 };
 
 // ---- Source detail: items sold from a specific utm_source ----
@@ -998,6 +993,7 @@ export interface SalesReportRow {
   customer: string;
   itemCount: number;
   total: number;
+  status: string;
 }
 
 export const fetchSalesReport = async (
@@ -1010,14 +1006,13 @@ export const fetchSalesReport = async (
   const { startIso, endIso } = buildUtcRangeFromLocalDates(startDate, endDate);
 
   const { data, error } = await cachedFetch(
-    `orders|report|${startIso}|${endIso}|${sourceFilter ?? ""}|${campaignFilter ?? ""}|${locationKey(location)}`,
+    `orders|report2|${startIso}|${endIso}|${sourceFilter ?? ""}|${campaignFilter ?? ""}|${locationKey(location)}`,
     async () => {
       let query = supabase
         .from("pedidos_sabor_delivery" as any)
         .select("id, data_criacao, codigo_pedido, codigo_curto, nome_cliente, valor_total, itens, status_atual, utm_source, utm_campaign")
         .gte("data_criacao", startIso)
         .lte("data_criacao", endIso)
-        .neq("status_atual", "cancelled")
         .order("data_criacao", { ascending: false });
 
       if (sourceFilter) query = query.eq("utm_source", sourceFilter);
@@ -1039,10 +1034,11 @@ export const fetchSalesReport = async (
       return {
         id: String(r.id),
         dateIso: String(r.data_criacao),
-        code: String(r.codigo_pedido ?? r.codigo_curto ?? "—"),
+        code: String(r.codigo_curto ?? (r.id ? String(r.id).slice(0, 6) : "—")),
         customer: String(r.nome_cliente ?? "—"),
         itemCount,
         total: Number(r.valor_total ?? 0),
+        status: String(r.status_atual ?? ""),
       };
     });
 };
@@ -1068,7 +1064,7 @@ export const fetchCouponUsageReport = async (
     async () => {
       let query = supabase
         .from("pedidos_sabor_delivery" as any)
-        .select("cupom_desconto, desconto, valor_total, status_atual, utm_source, utm_campaign")
+        .select("cupom_desconto, desconto, valor_total, status_atual, utm_source, utm_campaign, itens")
         .gte("data_criacao", startIso)
         .lte("data_criacao", endIso)
         .neq("status_atual", "cancelled")
@@ -1081,14 +1077,29 @@ export const fetchCouponUsageReport = async (
   );
   if (error) throw new Error(error.message);
 
+  const rows = (data ?? []) as any[];
+  const { costs } = await fetchMenuItemPricesAndCosts(collectGiftMenuItemIds(rows));
+  const orderGiftCost = (itens: unknown): number => {
+    if (!Array.isArray(itens)) return 0;
+    return itens.reduce((acc: number, item: any) => {
+      if (!isGiftItem(item)) return acc;
+      const rawId = item?.giftProductId ?? item?.menuItemId ?? item?.id ?? null;
+      if (!rawId) return acc;
+      const id = String(rawId).replace(/^gift-/, "");
+      const unit = Number(item?.selectedSize?.cost ?? 0) || costs.get(id) || 0;
+      const qty = Number(item?.quantity ?? item?.quantidade ?? 1) || 1;
+      return acc + unit * qty;
+    }, 0);
+  };
+
   const agg = new Map<string, { name: string; uses: number; totalDiscount: number }>();
-  ((data ?? []) as any[]).forEach((r) => {
+  rows.forEach((r) => {
     const raw = String(r.cupom_desconto ?? "").trim();
     if (!raw) return;
     const key = raw.toUpperCase();
     const e = agg.get(key) ?? { name: raw, uses: 0, totalDiscount: 0 };
     e.uses += 1;
-    e.totalDiscount += Number(r.desconto ?? 0) || 0;
+    e.totalDiscount += (Number(r.desconto ?? 0) || 0) + orderGiftCost(r.itens);
     agg.set(key, e);
   });
   const totalUses = Array.from(agg.values()).reduce((a, b) => a + b.uses, 0);
@@ -1234,4 +1245,69 @@ export const fetchProductsReport = async (
   return Array.from(agg.values()).sort(
     (a, b) => (a.monthKey < b.monthKey ? 1 : a.monthKey > b.monthKey ? -1 : b.quantity - a.quantity),
   );
+};
+
+// Fetch complete, deterministic pages; never silently truncate classification history.
+const fetchBuyerRows = async <T,>(buildQuery: () => any): Promise<T[]> => {
+  const result: T[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await buildQuery().range(offset, offset + 999);
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as T[];
+    result.push(...rows);
+    if (rows.length < 1000) return result;
+  }
+};
+const fetchBuyerHistory = (endIso: string): Promise<BuyerOrder[]> => cachedFetch(
+  `buyer-history|${endIso}`,
+  () => fetchBuyerRows<BuyerOrder>(() => supabase.from("pedidos_sabor_delivery")
+    .select("id, telefone_cliente, data_criacao, status_atual, valor_total, utm_campaign")
+    .lte("data_criacao", endIso).neq("status_atual", "cancelled")
+    .order("data_criacao").order("id")),
+);
+
+export const fetchBuyerProfile = async (
+  startDate: string,
+  endDate: string,
+  sourceFilter?: string | null,
+  campaignFilter?: string | null,
+  location?: LocationFilter | null,
+): Promise<BuyerProfile> => {
+  const { startIso, endIso } = buildUtcRangeFromLocalDates(startDate, endDate);
+  const [history, orders, purchases] = await Promise.all([
+    fetchBuyerHistory(endIso),
+    fetchBuyerRows<BuyerOrder>(() => {
+      let query = supabase.from("pedidos_sabor_delivery")
+        .select("id, telefone_cliente, valor_total, status_atual, data_criacao")
+        .gte("data_criacao", startIso).lte("data_criacao", endIso)
+        .neq("status_atual", "cancelled").order("data_criacao").order("id");
+      if (sourceFilter) query = query.eq("utm_source", sourceFilter);
+      if (campaignFilter) query = query.eq("utm_campaign", campaignFilter);
+      return applyLocation(query, location);
+    }),
+    fetchBuyerRows<BuyerEvent>(() => {
+      let query = supabase.from("product_events")
+        .select("id, session_id, visitor_id, created_at, items, price")
+        .eq("event_type", "purchase").gte("created_at", startIso).lte("created_at", endIso)
+        .order("created_at").order("id");
+      if (sourceFilter) query = query.eq("utm_source", sourceFilter);
+      if (campaignFilter) query = query.eq("utm_campaign", campaignFilter);
+      // Neighborhood is only recorded on orders, not historical visit events.
+      if (location?.field === "cidade" && location.value) query = query.eq("cidade", location.value);
+      return query;
+    }),
+  ]);
+  const visitors = [...new Set(purchases.map(event => event.visitor_id).filter((id): id is string => !!id))];
+  const visits: BuyerEvent[] = [];
+  for (let i = 0; i < visitors.length; i += 150) {
+    visits.push(...await fetchBuyerRows<BuyerEvent>(() => supabase.from("product_events")
+      .select("id, visitor_id, session_id, created_at")
+      .in("visitor_id", visitors.slice(i, i + 150))
+      .in("event_type", ["visita_cardapio_nova", "visita_cardapio_recorrente"])
+      .lte("created_at", endIso).order("created_at").order("id")));
+  }
+  const journeyPurchases = location?.field === "bairro"
+    ? purchases.filter(event => Array.isArray(event.items) && event.items.some(item => item?.order_id))
+    : purchases;
+  return aggregateBuyerProfile(orders, history, journeyPurchases, visits);
 };

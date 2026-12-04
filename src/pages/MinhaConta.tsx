@@ -12,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAddressByCep } from "@/services/cepService";
 import { phoneDigitsBr } from "@/utils/phoneUtils";
 import { toast } from "@/hooks/use-toast";
+import { isInternalEmail } from "@/services/whatsappAuthService";
 
 type AccountData = {
   name: string | null;
@@ -78,11 +79,14 @@ const MinhaConta: React.FC = () => {
     navigate("/");
   };
 
+  const accountEmail = accountData?.email || currentUser?.email || "";
+  const internalEmail = isInternalEmail(accountEmail);
+
   const openEdit = () => {
     if (!currentUser) return;
     setEditForm({
       name: accountData?.name || currentUser.displayName || "",
-      email: accountData?.email || currentUser.email || "",
+      email: internalEmail ? "" : accountEmail,
       phone: accountData?.phone || "",
       cep: accountData?.cep || "",
       rua: accountData?.rua || "",
@@ -125,12 +129,6 @@ const MinhaConta: React.FC = () => {
     }
     setSaving(true);
     try {
-      const emailKey = (currentUser.email || editForm.email || "").toLowerCase();
-      if (!emailKey) {
-        toast({ title: "Email não encontrado", variant: "destructive" });
-        setSaving(false);
-        return;
-      }
       const { error } = await supabase
         .from("users")
         .update({
@@ -144,7 +142,7 @@ const MinhaConta: React.FC = () => {
           cidade: editForm.cidade || null,
           firebase_id: currentUser.id,
         })
-        .or(`id.eq.${currentUser.id},firebase_id.eq.${currentUser.id},email.ilike.${emailKey}`);
+        .eq("id", currentUser.id);
       if (error) throw error;
 
       // Também atualiza profiles (usado em outras telas)
@@ -221,10 +219,10 @@ const MinhaConta: React.FC = () => {
                 <User className="h-4 w-4 text-muted-foreground" />
                 <span>{accountData?.name || currentUser.displayName || "Nome não informado"}</span>
               </div>
-              <div className="flex items-center gap-3">
+              {!internalEmail && <div className="flex items-center gap-3">
                 <Mail className="h-4 w-4 text-muted-foreground" />
-                <span>{accountData?.email || currentUser.email || "E-mail não informado"}</span>
-              </div>
+                <span>{accountEmail || "E-mail não informado"}</span>
+              </div>}
               <div className="flex items-center gap-3">
                 <Phone className="h-4 w-4 text-muted-foreground" />
                 <span>{accountData?.phone || currentUser.phoneNumber || "Telefone não informado"}</span>
@@ -343,7 +341,7 @@ const MinhaConta: React.FC = () => {
                 />
               </div>
             </div>
-            <div className="space-y-1">
+            {!internalEmail && <div className="space-y-1">
               <Label htmlFor="conta-edit-email">Email</Label>
               <Input
                 id="conta-edit-email"
@@ -353,7 +351,7 @@ const MinhaConta: React.FC = () => {
                 disabled
                 className="bg-muted cursor-not-allowed"
               />
-            </div>
+            </div>}
             <div className="space-y-1">
               <Label htmlFor="conta-edit-phone">WhatsApp</Label>
               <Input

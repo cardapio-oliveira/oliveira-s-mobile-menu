@@ -10,10 +10,44 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.4"
   }
   public: {
     Tables: {
+      campanhas_investimentos: {
+        Row: {
+          created_at: string
+          custo_brindes: number
+          data_fim: string
+          data_inicio: string
+          id: string
+          updated_at: string
+          utm_campaign: string
+          valor_investido: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          custo_brindes?: number
+          data_fim: string
+          data_inicio: string
+          id?: string
+          updated_at?: string
+          utm_campaign: string
+          valor_investido?: number
+        }
+        Update: {
+          created_at?: string
+          custo_brindes?: number
+          data_fim?: string
+          data_inicio?: string
+          id?: string
+          updated_at?: string
+          utm_campaign?: string
+          valor_investido?: number
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           columns_mobile: number | null
@@ -22,11 +56,13 @@ export type Database = {
           is_popular_category: boolean
           name: string
           order: number
+          paused: boolean
           show_in_category_nav: boolean
-          show_in_nav: boolean
+          size_template_id: string | null
           updated_at: string
           visible: boolean
         }
+        ComputedFields: never
         Insert: {
           columns_mobile?: number | null
           created_at?: string
@@ -34,8 +70,9 @@ export type Database = {
           is_popular_category?: boolean
           name: string
           order?: number
+          paused?: boolean
           show_in_category_nav?: boolean
-          show_in_nav?: boolean
+          size_template_id?: string | null
           updated_at?: string
           visible?: boolean
         }
@@ -46,12 +83,21 @@ export type Database = {
           is_popular_category?: boolean
           name?: string
           order?: number
+          paused?: boolean
           show_in_category_nav?: boolean
-          show_in_nav?: boolean
+          size_template_id?: string | null
           updated_at?: string
           visible?: boolean
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "categories_size_template_id_fkey"
+            columns: ["size_template_id"]
+            isOneToOne: false
+            referencedRelation: "size_templates"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ceps_especiais: {
         Row: {
@@ -60,6 +106,7 @@ export type Database = {
           id: number
           valor: number | null
         }
+        ComputedFields: never
         Insert: {
           cep?: string | null
           created_at?: string
@@ -92,6 +139,7 @@ export type Database = {
           utm_term: string | null
           visitor_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cart_total?: number | null
           cidade?: string | null
@@ -145,6 +193,7 @@ export type Database = {
           updated_at: string | null
           valor: string | null
         }
+        ComputedFields: never
         Insert: {
           chave: string
           created_at?: string | null
@@ -163,6 +212,31 @@ export type Database = {
         }
         Relationships: []
       }
+      coupon_lifetime_redemptions: {
+        Row: {
+          coupon_code: string
+          created_at: string
+          order_id: string
+          phone_key: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          coupon_code: string
+          created_at?: string
+          order_id: string
+          phone_key: string
+          user_id: string
+        }
+        Update: {
+          coupon_code?: string
+          created_at?: string
+          order_id?: string
+          phone_key?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       cupons: {
         Row: {
           ativo: boolean | null
@@ -174,15 +248,18 @@ export type Database = {
           limite_uso: number | null
           nome: string
           origem: string | null
-          primeira_compra_apenas: boolean
+          primeira_compra_apenas: boolean | null
           produto_brinde: Json | null
           produtos_requeridos: Json | null
           tipo: string
           usos: number | null
           usos_por_usuario: number | null
+          utm_campaign: string | null
+          validade_apos_ultima_compra_dias: number | null
           valor: number
           valor_minimo_pedido: number | null
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean | null
           criado_em?: string | null
@@ -193,12 +270,14 @@ export type Database = {
           limite_uso?: number | null
           nome: string
           origem?: string | null
-          primeira_compra_apenas?: boolean
+          primeira_compra_apenas?: boolean | null
           produto_brinde?: Json | null
           produtos_requeridos?: Json | null
           tipo: string
           usos?: number | null
           usos_por_usuario?: number | null
+          utm_campaign?: string | null
+          validade_apos_ultima_compra_dias?: number | null
           valor: number
           valor_minimo_pedido?: number | null
         }
@@ -212,12 +291,14 @@ export type Database = {
           limite_uso?: number | null
           nome?: string
           origem?: string | null
-          primeira_compra_apenas?: boolean
+          primeira_compra_apenas?: boolean | null
           produto_brinde?: Json | null
           produtos_requeridos?: Json | null
           tipo?: string
           usos?: number | null
           usos_por_usuario?: number | null
+          utm_campaign?: string | null
+          validade_apos_ultima_compra_dias?: number | null
           valor?: number
           valor_minimo_pedido?: number | null
         }
@@ -231,6 +312,7 @@ export type Database = {
           pedido_id: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cupom_id?: string | null
           data_uso?: string | null
@@ -278,6 +360,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cep?: string | null
           city?: string | null
@@ -318,6 +401,7 @@ export type Database = {
           superfrete_token: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           empresa_id: string
@@ -356,7 +440,7 @@ export type Database = {
           default_peso_g: number | null
           endereco: string | null
           estado: string | null
-          horarios_funcionamento: Json
+          horarios_funcionamento: NonNullable<Json>
           id: string
           modelo_frete: string | null
           nome: string
@@ -368,12 +452,13 @@ export type Database = {
           rua: string | null
           sobre: string | null
           superfrete_sandbox: boolean
-          superfrete_servicos: Json
+          superfrete_servicos: NonNullable<Json>
           telefone: string | null
           updated_at: string | null
           user_id: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           bairro?: string | null
           cep: string
@@ -387,7 +472,7 @@ export type Database = {
           default_peso_g?: number | null
           endereco?: string | null
           estado?: string | null
-          horarios_funcionamento?: Json
+          horarios_funcionamento?: NonNullable<Json>
           id?: string
           modelo_frete?: string | null
           nome: string
@@ -399,7 +484,7 @@ export type Database = {
           rua?: string | null
           sobre?: string | null
           superfrete_sandbox?: boolean
-          superfrete_servicos?: Json
+          superfrete_servicos?: NonNullable<Json>
           telefone?: string | null
           updated_at?: string | null
           user_id: string
@@ -418,7 +503,7 @@ export type Database = {
           default_peso_g?: number | null
           endereco?: string | null
           estado?: string | null
-          horarios_funcionamento?: Json
+          horarios_funcionamento?: NonNullable<Json>
           id?: string
           modelo_frete?: string | null
           nome?: string
@@ -430,7 +515,7 @@ export type Database = {
           rua?: string | null
           sobre?: string | null
           superfrete_sandbox?: boolean
-          superfrete_servicos?: Json
+          superfrete_servicos?: NonNullable<Json>
           telefone?: string | null
           updated_at?: string | null
           user_id?: string
@@ -447,6 +532,7 @@ export type Database = {
           user_id: string
           valor: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -479,6 +565,7 @@ export type Database = {
           telefone_cliente: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           cupom_codigo?: string | null
           data?: string | null
@@ -507,6 +594,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "fidelidade_historico_regra_id_fkey"
+            columns: ["regra_id"]
+            isOneToOne: false
+            referencedRelation: "fidelidade_regras"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "fidelidade_historico_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -519,28 +613,38 @@ export type Database = {
         Row: {
           contagem_pizzas: number
           criado_em: string | null
+          eventos: NonNullable<Json>
           id: string
           nome_cliente: string | null
+          regra_id: string | null
           telefone_cliente: string
           ultima_atualizacao: string | null
+          user_id: string | null
           valor_gasto_pizzas: number
         }
+        ComputedFields: never
         Insert: {
           contagem_pizzas?: number
           criado_em?: string | null
+          eventos?: NonNullable<Json>
           id?: string
           nome_cliente?: string | null
+          regra_id?: string | null
           telefone_cliente: string
           ultima_atualizacao?: string | null
+          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Update: {
           contagem_pizzas?: number
           criado_em?: string | null
+          eventos?: NonNullable<Json>
           id?: string
           nome_cliente?: string | null
+          regra_id?: string | null
           telefone_cliente?: string
           ultima_atualizacao?: string | null
+          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Relationships: []
@@ -564,6 +668,7 @@ export type Database = {
           quantidade_necessaria: number
           validade_dias: number
         }
+        ComputedFields: never
         Insert: {
           ativo?: boolean | null
           criado_em?: string | null
@@ -605,21 +710,22 @@ export type Database = {
       ga4_snapshots: {
         Row: {
           created_at: string | null
-          data: Json
+          data: NonNullable<Json>
           id: string
           report_type: string
           snapshot_date: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           report_type: string
           snapshot_date: string
         }
         Update: {
           created_at?: string | null
-          data?: Json
+          data?: NonNullable<Json>
           id?: string
           report_type?: string
           snapshot_date?: string
@@ -632,6 +738,7 @@ export type Database = {
           created_at: string
           id: number
         }
+        ComputedFields: never
         Insert: {
           check?: string | null
           created_at?: string
@@ -661,7 +768,7 @@ export type Database = {
           height_cm: number | null
           hidden_in_menu: boolean
           id: string
-          "id-teste": string | null
+          ignore_size_template: boolean
           image: string
           is_half_pizza: boolean | null
           length_cm: number | null
@@ -669,7 +776,7 @@ export type Database = {
           name: string
           permite_combinacao: boolean | null
           pizza_borders: Json | null
-          pizza_sizes: Json
+          pizza_sizes: NonNullable<Json>
           popular: boolean | null
           price: number
           price_from: boolean | null
@@ -684,6 +791,7 @@ export type Database = {
           weight_g: number | null
           width_cm: number | null
         }
+        ComputedFields: never
         Insert: {
           additional_categories?: string[] | null
           available?: boolean | null
@@ -700,7 +808,7 @@ export type Database = {
           height_cm?: number | null
           hidden_in_menu?: boolean
           id: string
-          "id-teste"?: string | null
+          ignore_size_template?: boolean
           image?: string
           is_half_pizza?: boolean | null
           length_cm?: number | null
@@ -708,7 +816,7 @@ export type Database = {
           name: string
           permite_combinacao?: boolean | null
           pizza_borders?: Json | null
-          pizza_sizes?: Json
+          pizza_sizes?: NonNullable<Json>
           popular?: boolean | null
           price?: number
           price_from?: boolean | null
@@ -739,7 +847,7 @@ export type Database = {
           height_cm?: number | null
           hidden_in_menu?: boolean
           id?: string
-          "id-teste"?: string | null
+          ignore_size_template?: boolean
           image?: string
           is_half_pizza?: boolean | null
           length_cm?: number | null
@@ -747,7 +855,7 @@ export type Database = {
           name?: string
           permite_combinacao?: boolean | null
           pizza_borders?: Json | null
-          pizza_sizes?: Json
+          pizza_sizes?: NonNullable<Json>
           popular?: boolean | null
           price?: number
           price_from?: boolean | null
@@ -774,6 +882,7 @@ export type Database = {
           ultima_atividade: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           ativa?: boolean
           created_at?: string
@@ -800,6 +909,7 @@ export type Database = {
           atualizado_em: string | null
           atualizado_em_banco: string | null
           bairro: string | null
+          browser: string | null
           cidade: string | null
           codigo_curto: string | null
           codigo_pedido: string | null
@@ -808,6 +918,7 @@ export type Database = {
           data_criacao: string | null
           data_nascimento: string | null
           desconto: number | null
+          device_type: string | null
           endereco_entrega: string | null
           firebase_id: string | null
           frete: number | null
@@ -820,6 +931,7 @@ export type Database = {
           nome_cliente: string | null
           observacoes: string | null
           origem: string | null
+          os: string | null
           payment_status: string | null
           status_atual: string | null
           subtotal: number | null
@@ -835,11 +947,13 @@ export type Database = {
           utm_term: string | null
           valor_total: number | null
         }
+        ComputedFields: never
         Insert: {
           aniversario?: string | null
           atualizado_em?: string | null
           atualizado_em_banco?: string | null
           bairro?: string | null
+          browser?: string | null
           cidade?: string | null
           codigo_curto?: string | null
           codigo_pedido?: string | null
@@ -848,6 +962,7 @@ export type Database = {
           data_criacao?: string | null
           data_nascimento?: string | null
           desconto?: number | null
+          device_type?: string | null
           endereco_entrega?: string | null
           firebase_id?: string | null
           frete?: number | null
@@ -860,6 +975,7 @@ export type Database = {
           nome_cliente?: string | null
           observacoes?: string | null
           origem?: string | null
+          os?: string | null
           payment_status?: string | null
           status_atual?: string | null
           subtotal?: number | null
@@ -880,6 +996,7 @@ export type Database = {
           atualizado_em?: string | null
           atualizado_em_banco?: string | null
           bairro?: string | null
+          browser?: string | null
           cidade?: string | null
           codigo_curto?: string | null
           codigo_pedido?: string | null
@@ -888,6 +1005,7 @@ export type Database = {
           data_criacao?: string | null
           data_nascimento?: string | null
           desconto?: number | null
+          device_type?: string | null
           endereco_entrega?: string | null
           firebase_id?: string | null
           frete?: number | null
@@ -900,6 +1018,7 @@ export type Database = {
           nome_cliente?: string | null
           observacoes?: string | null
           origem?: string | null
+          os?: string | null
           payment_status?: string | null
           status_atual?: string | null
           subtotal?: number | null
@@ -927,6 +1046,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           additional_price?: number
           available?: boolean
@@ -949,13 +1069,16 @@ export type Database = {
       }
       product_events: {
         Row: {
+          browser: string | null
           category: string | null
           channel: string | null
           cidade: string | null
           created_at: string
+          device_type: string | null
           event_type: string
           id: string
           items: Json | null
+          os: string | null
           price: number | null
           product_id: string
           product_name: string
@@ -969,14 +1092,18 @@ export type Database = {
           utm_term: string | null
           visitor_id: string | null
         }
+        ComputedFields: never
         Insert: {
+          browser?: string | null
           category?: string | null
           channel?: string | null
           cidade?: string | null
           created_at?: string
+          device_type?: string | null
           event_type: string
           id?: string
           items?: Json | null
+          os?: string | null
           price?: number | null
           product_id: string
           product_name: string
@@ -991,13 +1118,16 @@ export type Database = {
           visitor_id?: string | null
         }
         Update: {
+          browser?: string | null
           category?: string | null
           channel?: string | null
           cidade?: string | null
           created_at?: string
+          device_type?: string | null
           event_type?: string
           id?: string
           items?: Json | null
+          os?: string | null
           price?: number | null
           product_id?: string
           product_name?: string
@@ -1022,6 +1152,7 @@ export type Database = {
           phone: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -1040,6 +1171,74 @@ export type Database = {
         }
         Relationships: []
       }
+      size_templates: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          sizes: NonNullable<Json>
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          sizes?: NonNullable<Json>
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          sizes?: NonNullable<Json>
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      sugestoes_regras: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          desconto_valor: number
+          gatilho_ids: string[]
+          gatilho_tipo: string
+          id: string
+          nome: string
+          prioridade: number
+          sugestao_ids: string[]
+          titulo: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          desconto_valor?: number
+          gatilho_ids?: string[]
+          gatilho_tipo?: string
+          id?: string
+          nome: string
+          prioridade?: number
+          sugestao_ids?: string[]
+          titulo?: string
+          updated_at?: string
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          desconto_valor?: number
+          gatilho_ids?: string[]
+          gatilho_tipo?: string
+          id?: string
+          nome?: string
+          prioridade?: number
+          sugestao_ids?: string[]
+          titulo?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tags_rastreamento: {
         Row: {
           capi_ativo: boolean
@@ -1049,6 +1248,7 @@ export type Database = {
           meta_test_event_code: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           capi_ativo?: boolean
           gtm_container_id?: string | null
@@ -1075,6 +1275,7 @@ export type Database = {
           tag_id: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1098,6 +1299,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -1133,6 +1335,7 @@ export type Database = {
           user_id: string | null
           whatsapp_auth_code: string | null
         }
+        ComputedFields: never
         Insert: {
           bairro?: string | null
           cep?: string | null
@@ -1186,6 +1389,7 @@ export type Database = {
           user_id: string
           whatsapp: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -1224,6 +1428,7 @@ export type Database = {
           updated_at: string
           variations: string[]
         }
+        ComputedFields: never
         Insert: {
           allow_per_half?: boolean | null
           apply_to_half_pizza?: boolean | null
@@ -1267,6 +1472,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           additional_price?: number
           available?: boolean
@@ -1289,6 +1495,52 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_auth_challenges: {
+        Row: {
+          attempts: number
+          code_hash: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          ip_hash: string
+          name: string | null
+          phone: string
+          purpose: string
+          updated_at: string
+          used_at: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          code_hash?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          ip_hash: string
+          name?: string | null
+          phone: string
+          purpose: string
+          updated_at?: string
+          used_at?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          code_hash?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          ip_hash?: string
+          name?: string | null
+          phone?: string
+          purpose?: string
+          updated_at?: string
+          used_at?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       tags_rastreamento_public: {
@@ -1299,6 +1551,7 @@ export type Database = {
           meta_pixel_id: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           capi_ativo?: boolean | null
           gtm_container_id?: string | null
@@ -1317,6 +1570,31 @@ export type Database = {
       }
     }
     Functions: {
+      check_relative_coupon_for_user: {
+        Args: {
+          p_coupon_id: string
+          p_exclude_order?: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      coupon_order_meets_minimum: {
+        Args: {
+          p_discount: number
+          p_discounted_subtotal: number
+          p_minimum: number
+        }
+        Returns: boolean
+      }
+      coupon_purchase_window: {
+        Args: {
+          p_days: number
+          p_last_purchase: string
+          p_now: string
+          p_used: boolean
+        }
+        Returns: Json
+      }
       decrement_menu_item_stock: {
         Args: { _item_id: string; _qty: number }
         Returns: undefined
@@ -1388,33 +1666,58 @@ export type Database = {
           value: string
         }[]
       }
-      mkt_avg_visit_duration: {
-        Args: {
-          p_campaign?: string
-          p_cidade?: string
-          p_end: string
-          p_source?: string
-          p_start: string
-        }
-        Returns: number
-      }
-      mkt_bounce_rate: {
-        Args: {
-          p_campaign?: string
-          p_cidade?: string
-          p_end: string
-          p_source?: string
-          p_start: string
-        }
-        Returns: {
-          bounced_new: number
-          bounced_returning: number
-          bounced_sessions: number
-          total_sessions: number
-        }[]
-      }
+      mkt_avg_visit_duration:
+        | {
+            Args: {
+              p_campaign?: string
+              p_end: string
+              p_source?: string
+              p_start: string
+            }
+            Returns: number
+          }
+        | {
+            Args: {
+              p_campaign?: string
+              p_cidade?: string
+              p_end: string
+              p_source?: string
+              p_start: string
+            }
+            Returns: number
+          }
+      mkt_bounce_rate:
+        | {
+            Args: {
+              p_campaign?: string
+              p_end: string
+              p_source?: string
+              p_start: string
+            }
+            Returns: {
+              bounced_new: number
+              bounced_returning: number
+              bounced_sessions: number
+              total_sessions: number
+            }[]
+          }
+        | {
+            Args: {
+              p_campaign?: string
+              p_cidade?: string
+              p_end: string
+              p_source?: string
+              p_start: string
+            }
+            Returns: {
+              bounced_new: number
+              bounced_returning: number
+              bounced_sessions: number
+              total_sessions: number
+            }[]
+          }
       mkt_cidade_options: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           value: string
         }[]
@@ -1435,6 +1738,17 @@ export type Database = {
           total_visits: number
           unique_visitors: number
         }[]
+      }
+      mkt_device_breakdown: {
+        Args: {
+          p_campaign?: string
+          p_end: string
+          p_loc_field?: string
+          p_loc_value?: string
+          p_source?: string
+          p_start: string
+        }
+        Returns: Json
       }
       mkt_funnel_overview: {
         Args: {
@@ -1480,7 +1794,7 @@ export type Database = {
             Returns: number
           }
       mkt_utm_options: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           kind: string
           value: string
@@ -1520,6 +1834,29 @@ export type Database = {
               unique_visitors: number
             }[]
           }
+      validate_relative_coupon: { Args: { p_coupon_id: string }; Returns: Json }
+      whatsapp_consume_challenge: {
+        Args: { p_code_hash: string; p_id: string; p_purpose: string }
+        Returns: {
+          name: string
+          phone: string
+          user_id: string
+        }[]
+      }
+      whatsapp_find_users: {
+        Args: { p_phone: string }
+        Returns: {
+          email: string
+          id: string
+          phone: string
+          user_id: string
+        }[]
+      }
+      whatsapp_phone_key: { Args: { raw: string }; Returns: string }
+      whatsapp_reserve_challenge: {
+        Args: { p_ip_hash: string; p_phone: string; p_purpose: string }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user" | "super-admin"

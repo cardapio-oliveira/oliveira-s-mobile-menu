@@ -50,11 +50,13 @@ export interface MenuItem {
   submenuName?: string; // Nome do submenu (itens relacionados)
   submenuDescription?: string; // Descrição do submenu
   submenuItemIds?: string[]; // IDs dos itens vinculados ao submenu
+  ignoreSizeTemplate?: boolean; // Não usar os tamanhos do conjunto da categoria
   hiddenInMenu?: boolean; // Oculta o item na listagem principal do cardápio
   displayOrder?: number; // Ordem de exibição do item dentro da categoria
 }
 
 export interface CartItem extends MenuItem {
+  upsellDiscount?: number; // Desconto fixo (R$) aplicado via sugestão de venda
   quantity: number;
   itemObservation?: string;
   selectedVariations?: SelectedVariationGroup[];
@@ -84,6 +86,8 @@ export interface Category {
   isPopularCategory?: boolean; // Categoria fixa de "Produtos Mais Vendidos"
   visible?: boolean; // Controla exibição da categoria (usado pela categoria de populares)
   showInCategoryNav?: boolean; // Controla se a categoria aparece no menu de categorias (default true)
+  paused?: boolean; // Categoria pausada: itens aparecem como indisponíveis
+  sizeTemplateId?: string | null; // Conjunto de tamanhos padronizado da categoria
   columnsMobile?: number | null; // Número de colunas no mobile (1 ou 2); null = usa configuração global
 }
 

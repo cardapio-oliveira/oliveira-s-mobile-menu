@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { Save, XCircle, Upload, Image as ImageIcon, Copy, Link, ArrowUp, ArrowDown } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getSizeTemplates, applyTemplateToSizes } from "@/services/sizeTemplateService";
 import { saveMenuItem, setMenuItemHidden } from "@/services/menuItemService";
 import { useImageUpload } from "@/hooks/useImageUpload";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -44,6 +46,22 @@ export const EditMenuItemModal = ({
 }: EditMenuItemModalProps) => {
   const { toast } = useToast();
   const { uploadImage, isUploading } = useImageUpload();
+  const { data: sizeTemplates = [] } = useQuery({ queryKey: ["size-templates"], queryFn: getSizeTemplates });
+  const categoryTemplateId = categories.find((c) => c.id === editItem.category)?.sizeTemplateId;
+  const sizeTemplate = categoryTemplateId ? sizeTemplates.find((t) => t.id === categoryTemplateId) : undefined;
+  const usingTemplate = !!sizeTemplate && !editItem.ignoreSizeTemplate;
+
+  // Mantém os tamanhos do item alinhados ao conjunto da categoria (nomes fixos, preços preservados).
+  React.useEffect(() => {
+    if (!sizeTemplate || editItem.ignoreSizeTemplate) return;
+    const current = editItem.pizzaSizes || [];
+    const next = applyTemplateToSizes(sizeTemplate, current);
+    const same =
+      next.length === current.length &&
+      next.every((s, i) => s.id === current[i].id && s.name === current[i].name);
+    if (!same) setEditItem({ ...editItem, pizzaSizes: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sizeTemplate, editItem.ignoreSizeTemplate, editItem.category]);
 
   const handleSaveItem = async () => {
     if (!editItem.name || !editItem.description || editItem.price <= 0) {
@@ -439,6 +457,71 @@ export const EditMenuItemModal = ({
               <div className="space-y-3">
                 <Label>Tamanhos do item</Label>
 
+                {sizeTemplate && (
+                  <div className="flex items-center justify-between rounded-md border bg-background p-2">
+                    <div>
+                      <Label htmlFor="ignore-size-template" className="text-sm cursor-pointer">
+                        Não usar os tamanhos da categoria
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Conjunto da categoria: {sizeTemplate.name}
+                      </p>
+                    </div>
+                    <Switch
+                      id="ignore-size-template"
+                      checked={!!editItem.ignoreSizeTemplate}
+                      onCheckedChange={(checked) => setEditItem({ ...editItem, ignoreSizeTemplate: checked })}
+                    />
+                  </div>
+                )}
+
+                {usingTemplate ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      Os nomes vêm do conjunto da categoria. Preencha apenas preço e custo.
+                    </p>
+                    {(editItem.pizzaSizes || []).map((size, index) => (
+                      <div key={size.id} className="grid grid-cols-3 gap-2 items-end">
+                        <div>
+                          <Label className="text-xs">Tamanho</Label>
+                          <div className="h-10 flex items-center rounded-md border bg-muted px-3 text-sm font-medium">
+                            {size.name}
+                          </div>
+                        </div>
+                        <div>
+                          <Label className="text-xs">Preço (R$)</Label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={size.price}
+                            onChange={(e) => {
+                              const updated = [...(editItem.pizzaSizes || [])];
+                              updated[index] = { ...updated[index], price: parseFloat(e.target.value) || 0 };
+                              setEditItem({ ...editItem, pizzaSizes: updated });
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Custo (R$)</Label>
+                          <Input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={size.cost ?? 0}
+                            onChange={(e) => {
+                              const updated = [...(editItem.pizzaSizes || [])];
+                              updated[index] = { ...updated[index], cost: parseFloat(e.target.value) || 0 };
+                              setEditItem({ ...editItem, pizzaSizes: updated });
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                <>
+
                 <p className="text-xs text-muted-foreground">
                   Defina de 1 a 4 tamanhos com nome e preço. Eles aparecerão no
                   cardápio para o cliente escolher, como as variações.
@@ -538,6 +621,8 @@ export const EditMenuItemModal = ({
                     </div>
                   </div>
                 ))}
+                </>
+                )}
               </div>
           </div>
 

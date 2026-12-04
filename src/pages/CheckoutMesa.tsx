@@ -1,3 +1,4 @@
+import { getCartLineId } from "@/contexts/CartContext";
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "@/contexts/CartContext";
@@ -145,10 +146,10 @@ const CheckoutMesa = () => {
                   <p className="font-medium text-sm">{getOrderItemDisplayName(i as any)}</p>
                   {i.itemObservation && <p className="text-xs text-muted-foreground">Obs: {i.itemObservation}</p>}
                 </div>
-                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => decreaseQuantity(i.id)}><Minus className="h-3 w-3" /></Button>
+                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => decreaseQuantity(getCartLineId(i))}><Minus className="h-3 w-3" /></Button>
                 <span className="w-5 text-center text-sm">{i.quantity}</span>
-                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => increaseQuantity(i.id)}><Plus className="h-3 w-3" /></Button>
-                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeFromCart(i.id)}><Trash2 className="h-4 w-4" /></Button>
+                <Button size="icon" variant="outline" className="h-7 w-7" onClick={() => increaseQuantity(getCartLineId(i))}><Plus className="h-3 w-3" /></Button>
+                <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => removeFromCart(getCartLineId(i))}><Trash2 className="h-4 w-4" /></Button>
               </div>
             ))}
             <div className="flex justify-between font-bold"><span>Total</span><span>{formatCurrency(finalTotal)}</span></div>

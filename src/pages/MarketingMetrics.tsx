@@ -1,8 +1,16 @@
+import { MarketingReportTable } from "@/components/admin/MarketingReportTable";
+import { CustomerLtvReport } from "@/components/admin/CustomerLtvReport";
+import { LocationSalesReport } from "@/components/admin/LocationSalesReport";
+import { MarketingAttributionReports } from "@/components/admin/MarketingAttributionReports";
+import { MarketingGA4Reports } from "@/components/admin/MarketingGA4Reports";
+import MarketingReports from "@/components/admin/MarketingReports";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import DeviceMetrics from "@/components/admin/DeviceMetrics";
 import { startOfDay, endOfDay } from "date-fns";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ShoppingCart, TrendingUp, TrendingDown, X, ArrowLeft, Info } from "lucide-react";
+import { ShoppingCart, TrendingUp, TrendingDown, X, ArrowLeft, Info, Sun, Moon } from "lucide-react";
 import {
   subDays,
   addDays,
@@ -41,6 +49,8 @@ import {
   fetchUniqueSessions,
   fetchOrderCountDetail,
   fetchSalesReport,
+  fetchBuyerProfile,
+  type BuyerProfile,
   fetchCouponUsageReport,
   type CouponUsageRow,
   fetchProductsReport,
@@ -71,13 +81,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { DateRangePicker } from "@/components/DateRangePicker";
 import { cn } from "@/lib/utils";
 
@@ -106,6 +109,10 @@ const MetricCard: React.FC<MetricCardProps> = ({
 }) => (
   <Card
     onClick={onClick}
+    role={onClick ? "button" : undefined}
+    tabIndex={onClick ? 0 : undefined}
+    aria-pressed={onClick ? selected : undefined}
+    onKeyDown={onClick ? e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
     className={cn(
       "relative border-0 bg-card text-card-foreground transition-all",
       onClick && "cursor-pointer hover:ring-2 hover:ring-primary/50",
@@ -124,7 +131,7 @@ const MetricCard: React.FC<MetricCardProps> = ({
         <p className="text-[11px] font-medium leading-tight text-muted-foreground line-clamp-2">{label}</p>
       </div>
       <div>
-        <span className="block text-base font-bold tracking-tight whitespace-nowrap">{value}</span>
+        <span className="block text-lg font-bold break-words">{value}</span>
         {subtitle ? (
           <span className="mt-1 block truncate text-xs font-medium text-muted-foreground">
             {subtitle}
@@ -221,9 +228,7 @@ interface SalesCardDef {
   metricKey?: DailySalesMetricKey;
 }
 
-const mockSalesCards: SalesCardDef[] = [
-  { label: "Scroll to Goals:", value: "45%", change: "5%", isPositive: true },
-];
+
 
 const formatBRL = (v: number) =>
   `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -403,14 +408,15 @@ const MarketingMetrics: React.FC = () => {
     setActivePreset("Personalizado");
   };
 
-  const [metricType, setMetricType] = useState("geral");
+  const [activeTab, setActiveTab] = useState("overview");
+  const [performanceView, setPerformanceView] = useState("produtos");
+  const metricType = activeTab === "overview" ? "geral" : activeTab === "performance" ? performanceView : activeTab === "acquisition" ? "visitas" : activeTab === "clients" ? "clientes" : "horarios";
   const [visits, setVisits] = useState<VisitMetrics | null>(null);
   const [prevVisits, setPrevVisits] = useState<VisitMetrics | null>(null);
   const [utmSources, setUtmSources] = useState<string[]>([]);
   const [selectedSource, setSelectedSource] = useState("todas");
   const [utmCampaigns, setUtmCampaigns] = useState<string[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState("campanhas");
-  const [selectedChannel, setSelectedChannel] = useState("canais");
   const [locationMode, setLocationMode] = useState<"todas" | LocationField>("todas");
   const [locationValue, setLocationValue] = useState<string>("");
   const [locationOptions, setLocationOptions] = useState<string[]>([]);
@@ -424,26 +430,20 @@ const MarketingMetrics: React.FC = () => {
   const filterTriggerClass = (active: boolean) =>
     cn(
       "bg-background border-border text-foreground flex-1 min-w-0",
-      active && "border-yellow-500 ring-1 ring-yellow-500/50"
+      active && "border-primary ring-1 ring-primary/50"
     );
 
-  const metricFilterActive = metricType !== "geral";
-  const channelFilterActive = selectedChannel !== "canais";
   const sourceFilterActive = selectedSource !== "todas";
   const campaignFilterActive = selectedCampaign !== "campanhas";
   const locationModeActive = metricType !== "ga4" && locationMode !== "todas";
   const locationValueActive = locationMode !== "todas" && !!locationValue;
   const hasActiveFilters =
-    metricFilterActive ||
-    channelFilterActive ||
     sourceFilterActive ||
     campaignFilterActive ||
     locationModeActive ||
     locationValueActive;
 
   const clearFilters = () => {
-    setMetricType("geral");
-    setSelectedChannel("canais");
     setSelectedSource("todas");
     setSelectedCampaign("campanhas");
     setLocationMode("todas");
@@ -515,30 +515,31 @@ const MarketingMetrics: React.FC = () => {
   const [prevConvTime, setPrevConvTime] = useState<number | null>(null);
   const [uniqueSessions, setUniqueSessions] = useState<number | null>(null);
   const [prevUniqueSessions, setPrevUniqueSessions] = useState<number | null>(null);
-  const [salesDetailsOpen, setSalesDetailsOpen] = useState(false);
+  const salesDetailsOpen = metricType === "geral";
   const [topSalesDays, setTopSalesDays] = useState<ChartPoint[]>([]);
-  const [orderCountDetailsOpen, setOrderCountDetailsOpen] = useState(false);
+  const [buyerProfile, setBuyerProfile] = useState<BuyerProfile | null>(null);
+  const orderCountDetailsOpen = metricType === "geral";
   const [orderCountDetail, setOrderCountDetail] = useState<OrderCountDetail | null>(null);
   const [orderCountLoading, setOrderCountLoading] = useState(false);
-  const [salesReportOpen, setSalesReportOpen] = useState(false);
+  const salesReportOpen = metricType === "geral";
   const [salesReportRows, setSalesReportRows] = useState<SalesReportRow[]>([]);
   const [salesReportLoading, setSalesReportLoading] = useState(false);
   const [reportMonthIndex, setReportMonthIndex] = useState(0);
-  const [productsReportOpen, setProductsReportOpen] = useState(false);
+  const productsReportOpen = metricType === "produtos";
   const [productsReportRows, setProductsReportRows] = useState<ProductReportRow[]>([]);
   const [productsReportLoading, setProductsReportLoading] = useState(false);
   const [productsMonthIndex, setProductsMonthIndex] = useState(0);
   const [selectedFunnelMetric, setSelectedFunnelMetric] = useState<FunnelMetricKey>("abandonoCarrinho");
-  const [funnelDetail, setFunnelDetail] = useState<FunnelMetricKey | null>(null);
+  const funnelDetail = selectedFunnelMetric;
   const [funnel, setFunnel] = useState<FunnelOverview | null>(null);
   const [prevFunnel, setPrevFunnel] = useState<FunnelOverview | null>(null);
   const [bounce, setBounce] = useState<BounceRate | null>(null);
   const [prevBounce, setPrevBounce] = useState<BounceRate | null>(null);
-  const [bounceDetailsOpen, setBounceDetailsOpen] = useState(false);
+
   const [productRanking, setProductRanking] = useState<ProductRankingMetrics | null>(null);
   const [productsLoading, setProductsLoading] = useState(false);
   const [selectedProductMetric, setSelectedProductMetric] = useState<ProductMetricKey>("productViews");
-  const [productDetail, setProductDetail] = useState<ProductMetricKey | null>(null);
+  const productDetail = selectedProductMetric;
 
   // Métricas de produtos (visualizações e vendas) para a aba "Produtos"
   useEffect(() => {
@@ -578,7 +579,7 @@ const MarketingMetrics: React.FC = () => {
     const byDate = new Map(series.map((d) => [d.date, d.value]));
     const days = differenceInCalendarDays(dateRange.to, dateRange.from) + 1;
     return Array.from({ length: days }, (_, i) => {
-      const day = addDays(dateRange.from!, i);
+      const day = addDays(dateRange.from, i);
       return {
         date: format(day, "d MMM"),
         value: byDate.get(format(day, "yyyy-MM-dd")) ?? 0,
@@ -622,10 +623,15 @@ const MarketingMetrics: React.FC = () => {
     };
   }, [dateRange?.from, dateRange?.to]);
 
+  const [mmLight, setMmLight] = useState<boolean>(() => localStorage.getItem("mm_theme") === "light");
   useEffect(() => {
     document.body.classList.add("marketing-metrics-theme");
-    return () => document.body.classList.remove("marketing-metrics-theme");
+    return () => document.body.classList.remove("marketing-metrics-theme", "mm-light");
   }, []);
+  useEffect(() => {
+    document.body.classList.toggle("mm-light", mmLight);
+    localStorage.setItem("mm_theme", mmLight ? "light" : "dark");
+  }, [mmLight]);
 
   // Carrega métricas de visitas do product_events para o período selecionado
   // e para o período anterior equivalente (para o % de variação).
@@ -726,9 +732,9 @@ const MarketingMetrics: React.FC = () => {
     };
   }, [metricType, dateRange, selectedSource, selectedCampaign, locationMode, locationValue]);
 
-  // Top 3 dias com mais vendas para o modal de detalhamento
+  // Top 3 dias com mais vendas para o detalhamento na página
   useEffect(() => {
-    if (!salesDetailsOpen || (metricType !== "vendas" && metricType !== "geral") || !dateRange?.from || !dateRange?.to) {
+    if (!salesDetailsOpen || !dateRange?.from || !dateRange?.to) {
       setTopSalesDays([]);
       return;
     }
@@ -755,6 +761,23 @@ const MarketingMetrics: React.FC = () => {
       cancelled = true;
     };
   }, [salesDetailsOpen, metricType, dateRange, selectedSource, selectedCampaign, locationMode, locationValue]);
+
+  useEffect(() => {
+    if (!salesDetailsOpen || !dateRange?.from || !dateRange?.to) return;
+    setBuyerProfile(null);
+    let cancelled = false;
+    fetchBuyerProfile(
+      format(dateRange.from, "yyyy-MM-dd"),
+      format(dateRange.to, "yyyy-MM-dd"),
+      selectedSource === "todas" ? null : selectedSource,
+      selectedCampaign === "campanhas" ? null : selectedCampaign,
+      locationFilter,
+    )
+      .then((r) => { if (!cancelled) setBuyerProfile(r); })
+      .catch(() => { if (!cancelled) setBuyerProfile(null); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salesDetailsOpen, dateRange, selectedSource, selectedCampaign, locationMode, locationValue]);
 
   // Detalhamento da "Quantidade de Vendas"
   useEffect(() => {
@@ -809,7 +832,7 @@ const MarketingMetrics: React.FC = () => {
   }, [salesReportOpen, dateRange, selectedSource, selectedCampaign, locationMode, locationValue]);
 
   // Relatório de cupons
-  const [couponsOpen, setCouponsOpen] = useState(false);
+  const couponsOpen = metricType === "geral";
   const [couponRows, setCouponRows] = useState<CouponUsageRow[]>([]);
   const [couponsLoading, setCouponsLoading] = useState(false);
   useEffect(() => {
@@ -846,7 +869,7 @@ const MarketingMetrics: React.FC = () => {
         key,
         label: format(new Date(`${key}-01T00:00:00`), "MMMM yyyy"),
         rows,
-        total: rows.reduce((acc, r) => acc + r.total, 0),
+        total: rows.reduce((acc, r) => acc + (r.status === "cancelled" ? 0 : r.total), 0),
       }));
   }, [salesReportRows]);
 
@@ -927,10 +950,29 @@ const MarketingMetrics: React.FC = () => {
         prevConvTime,
         uniqueSessions,
         prevUniqueSessions
-      ),
-      ...mockSalesCards,
+      ).filter(card => card.label !== "Taxa de Conversão"),
+      (() => {
+        const rpv = salesSummary && visits && visits.uniqueVisitors > 0 ? salesSummary.totalRevenue / visits.uniqueVisitors : null;
+        const prevRpv = prevSalesSummary && prevVisits && prevVisits.uniqueVisitors > 0 ? prevSalesSummary.totalRevenue / prevVisits.uniqueVisitors : null;
+        const ch = rpv !== null && prevRpv !== null ? computeChange(rpv, prevRpv) : null;
+        return { label: "Receita por Visitante (RPV)", value: rpv !== null ? formatBRL(rpv) : salesSummary && visits ? "—" : "…", change: ch?.label ?? null, isPositive: ch?.isPositive ?? true } as SalesCardDef;
+      })(),
+      (() => {
+        const couponOrders = couponRows.reduce((a, r) => a + r.uses, 0);
+        const rate = salesSummary && salesSummary.orderCount > 0 && !couponsLoading ? (couponOrders / salesSummary.orderCount) * 100 : null;
+        return { label: "Taxa de Utilização de Cupons", value: rate !== null ? `${rate.toFixed(1).replace(".", ",")}%` : salesSummary?.orderCount === 0 ? "—" : "…", change: null } as SalesCardDef;
+      })(),
+      ...(selectedCampaign !== "campanhas" ? [(() => {
+        const ch = uniqueSessions !== null && prevUniqueSessions !== null ? computeChange(uniqueSessions, prevUniqueSessions) : null;
+        return { label: "Sessões da Campanha", value: uniqueSessions !== null ? formatNumber(uniqueSessions) : "…", change: ch?.label ?? null, isPositive: ch?.isPositive ?? true } as SalesCardDef;
+      })()] : []),
     ],
     [
+      visits,
+      prevVisits,
+      couponRows,
+      couponsLoading,
+      selectedCampaign,
       salesSummary,
       prevSalesSummary,
       convTime,
@@ -1130,7 +1172,7 @@ const MarketingMetrics: React.FC = () => {
     const byDate = new Map(funnel.daily.map((d) => [d.date, d]));
     const days = differenceInCalendarDays(dateRange.to, dateRange.from) + 1;
     return Array.from({ length: days }, (_, i) => {
-      const day = addDays(dateRange.from!, i);
+      const day = addDays(dateRange.from, i);
       const key = format(day, "yyyy-MM-dd");
       const row = byDate.get(key);
       return {
@@ -1159,16 +1201,27 @@ const MarketingMetrics: React.FC = () => {
   };
 
   return (
-    <div className="marketing-metrics-theme min-h-screen bg-background text-foreground">
-      <div className="mx-auto w-full sm:w-[90%] px-4 sm:px-0 py-8">
+    <div className={`marketing-metrics-theme ${mmLight ? "mm-light" : ""} min-h-screen bg-background text-foreground`}>
+      <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-8 py-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div className="flex items-center gap-3">
             <ShoppingCart className="h-8 w-8 text-primary" />
-            <h1 className="text-3xl font-bold tracking-tight">
+            <h1 className="text-3xl font-bold tracking-normal">
               Análise de Marketing
             </h1>
           </div>
+          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMmLight((v) => !v)}
+            aria-label={mmLight ? "Ativar modo escuro" : "Ativar modo claro"}
+            title={mmLight ? "Modo escuro" : "Modo claro"}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-accent transition-colors"
+          >
+            {mmLight ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+            <span className="hidden sm:inline">{mmLight ? "Escuro" : "Claro"}</span>
+          </button>
           <Link
             to="/admin-dashboard"
             className="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow hover:bg-primary/90 transition-colors"
@@ -1176,14 +1229,15 @@ const MarketingMetrics: React.FC = () => {
             <ArrowLeft className="h-4 w-4" />
             Painel de Administração
           </Link>
+          </div>
         </div>
 
         {/* Period selector */}
-        <Card className="border-0 bg-card text-card-foreground mb-6">
-          <CardContent className="p-5">
+        <section className="mb-6 border-y border-border py-5">
+          <div>
             <div className="flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 flex-wrap">
-                <span className="text-2xl font-bold">Período</span>
+                <span className="text-2xl font-bold">{activeTab === "clients" ? "Período de aquisição" : "Período"}</span>
                 {dateRange?.from && (
                   <span className="text-sm font-medium text-muted-foreground">
                     {dateRange.to
@@ -1201,7 +1255,7 @@ const MarketingMetrics: React.FC = () => {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {datePresets.map((preset) => (
-                  <button
+                  <Button
                     key={preset.label}
                     type="button"
                     onClick={() => applyPreset(preset.label, preset.range)}
@@ -1213,9 +1267,9 @@ const MarketingMetrics: React.FC = () => {
                     )}
                   >
                     {preset.label}
-                  </button>
+                  </Button>
                 ))}
-                <button
+                <Button
                   type="button"
                   onClick={() => setActivePreset("Personalizado")}
                   className={cn(
@@ -1226,40 +1280,26 @@ const MarketingMetrics: React.FC = () => {
                   )}
                 >
                   Personalizado
-                </button>
+                </Button>
               </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
 
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 lg:grid-cols-6">
+            <TabsTrigger value="overview" className="whitespace-normal py-3">Visão Geral & Vendas</TabsTrigger>
+            <TabsTrigger value="performance" className="whitespace-normal py-3">Produtos & Funil</TabsTrigger>
+            <TabsTrigger value="acquisition" className="whitespace-normal py-3">Aquisição & Público</TabsTrigger>
+            <TabsTrigger value="hours" className="whitespace-normal py-3">Horários & Comportamento</TabsTrigger>
+            <TabsTrigger value="clients" className="whitespace-normal py-3">Clientes & LTV</TabsTrigger>
+            <TabsTrigger value="reports" className="whitespace-normal py-3">Relatórios</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {activeTab === "performance" && <Tabs value={performanceView} onValueChange={setPerformanceView} className="mb-6"><TabsList><TabsTrigger value="produtos">Produtos</TabsTrigger><TabsTrigger value="funil">Funil de conversão</TabsTrigger></TabsList></Tabs>}
+        {activeTab !== "hours" && activeTab !== "clients" && activeTab !== "reports" && <>
         {/* Filters */}
         <div className="flex flex-col gap-4 mb-6 sm:grid sm:grid-cols-2 lg:flex lg:flex-row lg:flex-nowrap lg:gap-3">
-          <Select value={metricType} onValueChange={setMetricType}>
-            <SelectTrigger className={filterTriggerClass(metricFilterActive)}>
-              <SelectValue placeholder="Visão Geral" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="geral">Visão Geral</SelectItem>
-              <SelectItem value="visitas">Visitas</SelectItem>
-              <SelectItem value="vendas">Vendas</SelectItem>
-              <SelectItem value="produtos">Produtos</SelectItem>
-              <SelectItem value="funil">Funil</SelectItem>
-              <SelectItem value="ga4">Google Analytics</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={selectedChannel} onValueChange={setSelectedChannel}>
-            <SelectTrigger className={filterTriggerClass(channelFilterActive)}>
-              <SelectValue placeholder="Canais" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="canais">Canais</SelectItem>
-              <SelectItem value="organico">Orgânico</SelectItem>
-              <SelectItem value="pago">Pago</SelectItem>
-              <SelectItem value="social">Social</SelectItem>
-            </SelectContent>
-          </Select>
-
           <Select value={selectedSource} onValueChange={setSelectedSource}>
             <SelectTrigger className={filterTriggerClass(sourceFilterActive)}>
               <SelectValue placeholder="Origens" />
@@ -1334,7 +1374,7 @@ const MarketingMetrics: React.FC = () => {
             <Button
               variant="outline"
               onClick={clearFilters}
-              className="shrink-0 border-yellow-500 text-yellow-600 hover:bg-yellow-500/10 hover:text-yellow-600 dark:text-yellow-500"
+              className="shrink-0 border-primary text-primary"
             >
               <X className="mr-2 h-4 w-4" />
               Limpar Filtros
@@ -1342,6 +1382,7 @@ const MarketingMetrics: React.FC = () => {
           )}
         </div>
 
+        </>}
 
         {(metricType === "vendas" || metricType === "geral") && (
           <>
@@ -1349,7 +1390,7 @@ const MarketingMetrics: React.FC = () => {
               <h2 className="text-lg font-semibold mb-4">Vendas</h2>
             )}
             {/* Sales metric cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-4 mb-8">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
               {salesCards.map((card) => (
                 <MetricCard
                   key={card.label}
@@ -1358,436 +1399,16 @@ const MarketingMetrics: React.FC = () => {
                   change={card.change ?? null}
                   isPositive={card.isPositive ?? true}
                   selected={card.metricKey ? selectedSalesMetric === card.metricKey : false}
-                  onClick={
-                    card.metricKey ||
-                    ["Quantidade de Vendas", "Valor das Vendas", "Ticket Médio Produtos"].includes(card.label)
-                      ? () => {
-                          if (card.metricKey) setSelectedSalesMetric(card.metricKey!);
-                          if (card.label === "Quantidade de Vendas") setOrderCountDetailsOpen(true);
-                          else if (["Valor das Vendas", "Ticket Médio Produtos"].includes(card.label))
-                            setSalesDetailsOpen(true);
-                          else if (card.metricKey === "totalDiscount") setCouponsOpen(true);
-                        }
-                      : undefined
-                  }
-                  showInfoIcon={[
-                    "Quantidade de Vendas",
-                    "Valor das Vendas",
-                    "Ticket Médio Produtos",
-                    "Descontos/Cupons",
-                  ].includes(card.label)}
+                  onClick={card.metricKey ? () => { if (card.metricKey) setSelectedSalesMetric(card.metricKey); } : undefined}
+
                 />
               ))}
             </div>
 
-            {/* Sales details modal */}
-            <Dialog open={salesDetailsOpen} onOpenChange={setSalesDetailsOpen}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-3xl w-[95vw] max-h-[90vh] overflow-y-auto border-0 bg-card text-card-foreground">
-                <DialogHeader className="relative border-b border-border p-6 pb-4">
-                  <DialogTitle className="text-xl font-bold pr-10">Detalhamento de Vendas</DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setSalesDetailsOpen(false)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-                <div className="p-6 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-muted-foreground">Valor total das Vendas</p>
-                    <p className="text-2xl font-bold tracking-tight">
-                      {salesSummary ? formatBRL(salesSummary.totalRevenue) : "…"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-muted-foreground">Quantidade de Vendas</p>
-                    <p className="text-2xl font-bold tracking-tight">
-                      {salesSummary ? String(salesSummary.orderCount) : "…"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-muted-foreground">Ticket Médio Produtos</p>
-                    <p className="text-2xl font-bold tracking-tight">
-                      {salesSummary ? formatBRL(salesSummary.avgTicketProducts) : "…"}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-muted-foreground">Custo total (CMV + Frete)</p>
-                    <p className="text-2xl font-bold tracking-tight text-destructive">
-                      {salesSummary ? formatBRL(salesSummary.totalCost) : "…"}
-                    </p>
-                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground mt-1">
-                      <span>CMV: {salesSummary ? formatBRL(salesSummary.totalProductCost) : "…"}</span>
-                      <span>Frete: {salesSummary ? formatBRL(salesSummary.totalFreight) : "…"}</span>
-                      {salesSummary && salesSummary.totalGiftCost > 0 && (
-                        <span>Brindes: {formatBRL(salesSummary.totalGiftCost)}</span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-1 rounded-xl bg-food-green/10 p-4">
-                    <p className="text-sm font-medium text-food-green">Lucratividade Total</p>
-                    <p className="text-2xl font-bold tracking-tight text-food-green">
-                      {salesSummary ? formatBRL(salesSummary.totalRevenue - salesSummary.totalCost) : "…"}
-                    </p>
-                  </div>
-                  <div className="space-y-2 sm:col-span-2">
-                    <p className="text-sm font-semibold">Top 3 dias com mais vendas:</p>
-                    {topSalesDays.length > 0 ? (
-                      <ul className="space-y-1">
-                        {topSalesDays.map((d) => (
-                          <li key={d.date} className="text-xs text-foreground">
-                            {d.date} -&nbsp;&nbsp;{formatBRL(d.value)}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">Sem vendas no período.</p>
-                    )}
-                  </div>
-                  <div className="pt-2 border-t border-border sm:col-span-2">
-                    <button
-                      type="button"
-                      onClick={() => setSalesReportOpen(true)}
-                      className="text-sm font-semibold text-primary underline underline-offset-4 hover:opacity-80 transition-opacity"
-                    >
-                      Relatório Completo
-                    </button>
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            {/* Relatório Completo de Vendas */}
-            <Dialog open={salesReportOpen} onOpenChange={setSalesReportOpen}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-4xl w-[95vw] max-h-[90vh] overflow-hidden border-0 bg-card text-card-foreground flex flex-col">
-                <DialogHeader className="relative border-b border-border p-6 pb-4 shrink-0">
-                  <DialogTitle className="text-xl font-bold pr-10">Relatório Completo</DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setSalesReportOpen(false)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-
-                {salesReportMonths.length > 1 && (
-                  <div className="flex items-center justify-between gap-2 border-b border-border px-6 py-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setReportMonthIndex((i) => Math.min(i + 1, salesReportMonths.length - 1))}
-                      disabled={reportMonthIndex >= salesReportMonths.length - 1}
-                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
-                    >
-                      ‹ Anterior
-                    </button>
-                    <span className="text-sm font-semibold capitalize">{currentReportMonth?.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => setReportMonthIndex((i) => Math.max(i - 1, 0))}
-                      disabled={reportMonthIndex <= 0}
-                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
-                    >
-                      Próximo ›
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex-1 overflow-y-auto p-6 pt-4 max-sm:pb-24">
-                  {salesReportLoading ? (
-                    <p className="text-xs text-muted-foreground">Carregando…</p>
-                  ) : !currentReportMonth || currentReportMonth.rows.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Sem vendas no período.</p>
-                  ) : (
-                    <ul className="divide-y divide-border sm:columns-2 sm:gap-10 [&>li]:break-inside-avoid">
-                      {currentReportMonth.rows.map((row) => (
-                        <li key={row.id} className="flex items-start justify-between gap-3 py-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">{row.customer}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {format(new Date(row.dateIso), "dd/MM/yyyy HH:mm")} · #{row.code}
-                            </p>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-semibold">{formatBRL(row.total)}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {row.itemCount} {row.itemCount === 1 ? "item" : "itens"}
-                            </p>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                {currentReportMonth && !salesReportLoading && (
-                  <div className="flex items-center justify-between border-t border-border px-6 py-3 text-xs shrink-0 bg-card">
-                    <span className="text-muted-foreground">
-                      {currentReportMonth.rows.length}{" "}
-                      {currentReportMonth.rows.length === 1 ? "pedido" : "pedidos"}
-                    </span>
-                    <span className="font-semibold">{formatBRL(currentReportMonth.total)}</span>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-            {/* Relatório de cupons */}
-            <Dialog open={couponsOpen} onOpenChange={setCouponsOpen}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-3xl w-[95vw] max-h-[90vh] overflow-hidden border-0 bg-card text-card-foreground flex flex-col">
-                <DialogHeader className="relative border-b border-border p-6 pb-4 shrink-0">
-                  <DialogTitle className="text-xl font-bold pr-10">Cupons Utilizados</DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setCouponsOpen(false)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-                <div className="flex-1 overflow-y-auto px-6 py-4">
-                  {couponsLoading ? (
-                    <p className="text-sm text-muted-foreground">Carregando…</p>
-                  ) : couponRows.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Nenhum cupom usado no período.</p>
-                  ) : (
-                    <ul className="divide-y divide-border">
-                      {couponRows.map((c) => (
-                        <li key={c.name} className="py-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <span className="font-semibold truncate">{c.name}</span>
-                            <span className="text-sm font-semibold">{formatBRL(c.totalDiscount)}</span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-                            <span>
-                              {c.uses} {c.uses === 1 ? "uso" : "usos"}
-                            </span>
-                            <span>{c.share.toFixed(1)}% dos usos</span>
-                          </div>
-                          <div className="mt-1 h-1.5 w-full rounded-full bg-muted overflow-hidden">
-                            <div className="h-full bg-primary" style={{ width: `${c.share}%` }} />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                {!couponsLoading && couponRows.length > 0 && (
-                  <div className="flex items-center justify-between border-t border-border px-6 py-3 text-xs shrink-0 bg-card">
-                    <span className="text-muted-foreground">
-                      {couponRows.reduce((a, c) => a + c.uses, 0)} usos
-                    </span>
-                    <span className="font-semibold">
-                      {formatBRL(couponRows.reduce((a, c) => a + c.totalDiscount, 0))}
-                    </span>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-
-
-
-
-            {/* Detalhamento: Quantidade de Vendas */}
-            <Dialog open={orderCountDetailsOpen} onOpenChange={setOrderCountDetailsOpen}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto border-0 bg-card text-card-foreground">
-                <DialogHeader className="relative border-b border-border p-6 pb-4">
-                  <DialogTitle className="text-xl font-bold pr-10">Detalhamento — Quantidade de Vendas</DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setOrderCountDetailsOpen(false)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-                <div className="p-6 pt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-muted-foreground">Quantidade total de pedidos</p>
-                    <p className="text-2xl font-bold tracking-tight">
-                      {orderCountLoading || !orderCountDetail ? "…" : String(orderCountDetail.totalOrders)}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold">Top 3 dias com mais pedidos:</p>
-                    {orderCountDetail && orderCountDetail.topDays.length > 0 ? (
-                      <ul className="space-y-1">
-                        {orderCountDetail.topDays.map((d) => (
-                          <li key={d.date} className="text-xs text-foreground">
-                            {format(new Date(`${d.date}T00:00:00`), "dd/MM/yyyy")} -&nbsp;&nbsp;
-                            {d.orders} {d.orders === 1 ? "pedido" : "pedidos"}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        {orderCountLoading ? "Carregando…" : "Sem vendas no período."}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <p className="text-sm font-semibold">Top 3 produtos mais vendidos:</p>
-                    {orderCountDetail && orderCountDetail.topProducts.length > 0 ? (
-                      <ul className="space-y-1">
-                        {orderCountDetail.topProducts.map((p, i) => (
-                          <li key={`${p.name}-${p.size ?? ""}-${i}`} className="text-xs text-foreground">
-                            {p.quantity} {p.category ? `${p.category} ` : ""}
-                            {p.name}
-                            {p.size ? ` "${p.size}"` : ""} - {formatBRL(p.revenue)}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        {orderCountLoading ? "Carregando…" : "Sem produtos vendidos no período."}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="pt-2 border-t border-border sm:col-span-2">
-                    <button
-                      type="button"
-                      onClick={() => setProductsReportOpen(true)}
-                      className="text-sm font-semibold text-primary underline underline-offset-4 hover:opacity-80 transition-opacity"
-                    >
-                      Relatório Completo
-                    </button>
-                  </div>
-                </div>
-              </DialogContent>
-            </Dialog>
-
-            {/* Relatório Completo de Produtos Vendidos */}
-            <Dialog open={productsReportOpen} onOpenChange={setProductsReportOpen}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-4xl w-[95vw] max-h-[90vh] overflow-hidden border-0 bg-card text-card-foreground flex flex-col">
-                <DialogHeader className="relative border-b border-border p-6 pb-4 shrink-0">
-                  <DialogTitle className="text-xl font-bold pr-10">Relatório Completo</DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setProductsReportOpen(false)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-
-                {productsReportMonths.length > 1 && (
-                  <div className="flex items-center justify-between gap-2 border-b border-border px-6 py-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setProductsMonthIndex((i) => Math.min(i + 1, productsReportMonths.length - 1))
-                      }
-                      disabled={productsMonthIndex >= productsReportMonths.length - 1}
-                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
-                    >
-                      ‹ Anterior
-                    </button>
-                    <span className="text-sm font-semibold capitalize">{currentProductsMonth?.label}</span>
-                    <button
-                      type="button"
-                      onClick={() => setProductsMonthIndex((i) => Math.max(i - 1, 0))}
-                      disabled={productsMonthIndex <= 0}
-                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
-                    >
-                      Próximo ›
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex-1 overflow-y-auto p-6 pt-4 max-sm:pb-24">
-                  {productsReportLoading ? (
-                    <p className="text-xs text-muted-foreground">Carregando…</p>
-                  ) : !currentProductsMonth || currentProductsMonth.categories.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Sem produtos vendidos no período.</p>
-                  ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
-                      {currentProductsMonth.categories.map((cat) => (
-                        <div key={cat.category}>
-                          <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-lg bg-muted/80 px-3 py-2 backdrop-blur-sm">
-                            <span className="text-sm font-bold text-foreground">{cat.category}</span>
-                            <span className="text-xs text-muted-foreground">
-                              {cat.totalQuantity} {cat.totalQuantity === 1 ? "item" : "itens"} · {formatBRL(cat.total)}
-                            </span>
-                          </div>
-                          <ul className="divide-y divide-border">
-                            {cat.rows.map((row, i) => (
-                              <li
-                                key={`${row.monthKey}-${row.name}-${row.size ?? ""}-${i}`}
-                                className="flex items-start justify-between gap-3 py-3"
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-sm font-medium text-foreground truncate">
-                                    {row.name}
-                                    {row.size ? ` "${row.size}"` : ""}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">
-                                    {row.quantity} {row.quantity === 1 ? "unidade" : "unidades"}
-                                  </p>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <p className="text-sm font-semibold">{formatBRL(row.revenue)}</p>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {currentProductsMonth && !productsReportLoading && (
-                  <div className="flex items-center justify-between border-t border-border px-6 py-3 text-xs shrink-0 bg-card">
-                    <span className="text-muted-foreground">
-                      {currentProductsMonth.totalQuantity}{" "}
-                      {currentProductsMonth.totalQuantity === 1 ? "item vendido" : "itens vendidos"}
-                    </span>
-                    <span className="font-semibold">{formatBRL(currentProductsMonth.total)}</span>
-                  </div>
-                )}
-              </DialogContent>
-            </Dialog>
-
-
             {/* Sales chart (somente na vista Vendas) */}
-            {metricType === "vendas" && (
-            <Card className="border-0 bg-card text-card-foreground">
-              <CardContent className="p-5">
+            {(metricType === "vendas" || metricType === "geral") && (
+            <section className="my-8 border-t border-border pt-6">
+              <div>
                 <div className="flex items-center justify-between mb-4">
                   <p className="text-sm font-medium text-muted-foreground">
                     {salesMetricLabel}
@@ -1863,14 +1484,204 @@ const MarketingMetrics: React.FC = () => {
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
             )}
+
+            {/* Sales breakdown */}
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Custos e perfil dos compradores</h2>
+
+                <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-muted-foreground">Custos registrados (CMV, brindes e frete)</p>
+                    <p className="text-2xl font-bold tracking-normal text-destructive">
+                      {salesSummary ? formatBRL(salesSummary.totalCost) : "…"}
+                    </p>
+                    <div className="flex flex-wrap gap-3 text-xs text-muted-foreground mt-1">
+                      <span>CMV: {salesSummary ? formatBRL(salesSummary.totalProductCost) : "…"}</span>
+                      <span>Frete: {salesSummary ? formatBRL(salesSummary.totalFreight) : "…"}</span>
+                      {salesSummary && salesSummary.totalGiftCost > 0 && (
+                        <span>Brindes: {formatBRL(salesSummary.totalGiftCost)}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="space-y-1 rounded-lg bg-food-green/10 p-4">
+                    <p className="text-sm font-medium text-food-green">Resultado estimado (receita − custos registrados)</p>
+                    <p className="text-2xl font-bold tracking-normal text-food-green">
+                      {salesSummary ? formatBRL(salesSummary.totalRevenue - salesSummary.totalCost) : "…"}
+                    </p>
+                  </div>
+                  {([
+                    { title: "Perfil do Comprador", hint: "Pelo histórico do telefone", data: buyerProfile?.customer, a: ["Novos Clientes", "novos"], b: ["Clientes Recorrentes", "recorrentes"] },
+                    { title: "Jornada de Acesso", hint: "Pelas visitas no site", data: buyerProfile?.journey, a: ["Comprou na 1ª Visita", "primeiraVisita"], b: ["Comprou após Retorno", "retorno"] },
+                  ] as const).map((blk) => {
+                    const d = blk.data as Record<string, { revenue: number; orders: number }> | undefined;
+                    const total = d ? Object.values(d).reduce((acc, x) => acc + x.revenue, 0) : 0;
+                    return (
+                      <div key={blk.title} className="space-y-2 sm:col-span-2 border-t border-border pt-4">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="text-sm font-semibold">{blk.title}</p>
+                          <p className="text-xs text-muted-foreground">{blk.hint}</p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {[blk.a, blk.b].map(([label, key]) => {
+                            const seg = d?.[key];
+                            const pct = seg && total > 0 ? Math.round((seg.revenue / total) * 100) : 0;
+                            return (
+                              <div key={key} className="space-y-0.5">
+                                <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                                <p className="text-lg font-bold">{seg ? formatBRL(seg.revenue) : "…"}</p>
+                                {seg && (
+                                  <p className="text-xs text-muted-foreground">
+                                    {pct}% da receita · {seg.orders} pedidos · TM {formatBRL(seg.orders ? seg.revenue / seg.orders : 0)}
+                                  </p>
+                                )}
+                                {blk.title === "Jornada de Acesso" && buyerProfile && (() => {
+                                  const branch = key === "retorno" ? buyerProfile.journey.retorno : buyerProfile.journey.primeiraVisita;
+                                  return <div className="mt-3 space-y-2 border-l-2 border-border pl-3">
+                                    {([['Novos Clientes', branch.novos], ['Clientes Recorrentes', branch.recorrentes], ['Perfil não identificado', branch.naoIdentificados]] as const).filter(([, part]) => part.orders > 0).map(([name, part]) => <div key={name} className="text-xs">
+                                      <p className="font-medium">{name} · {branch.revenue ? Math.round(part.revenue / branch.revenue * 100) : 0}% da receita</p>
+                                      <p className="text-muted-foreground">{formatBRL(part.revenue)} · {part.orders} pedidos</p>
+                                    </div>)}
+                                  </div>;
+                                })()}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {blk.title === "Jornada de Acesso" && buyerProfile && buyerProfile.unlinkedOrders > 0 && <p className="text-xs text-muted-foreground">{buyerProfile.unlinkedOrders} pedidos sem vínculo exato com eventos de visita</p>}
+                        {blk.title === "Jornada de Acesso" && locationMode === "bairro" && <p className="text-xs text-muted-foreground">Compras antigas sem pedido vinculado não têm bairro identificado.</p>}
+                        {blk.title === "Perfil do Comprador" && buyerProfile && buyerProfile.unclassifiedOrders > 0 && <p className="text-xs text-muted-foreground">{buyerProfile.unclassifiedOrders} pedidos sem telefone identificado</p>}
+                      </div>
+                    );
+                  })}
+                  <div className="space-y-2 sm:col-span-2">
+                    <p className="text-sm font-semibold">Top 3 dias com mais vendas:</p>
+                    {topSalesDays.length > 0 ? (
+                      <ul className="space-y-1">
+                        {topSalesDays.map((d) => (
+                          <li key={d.date} className="text-xs text-foreground">
+                            {d.date} -&nbsp;&nbsp;{formatBRL(d.value)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Sem vendas no período.</p>
+                    )}
+                  </div>
+                  
+                </div>
+              
+</section>
+
+            {/* Relatório Completo de Vendas */}
+            <LocationSalesReport filters={dateRange?.from && dateRange?.to ? {
+              startDate: format(dateRange.from, "yyyy-MM-dd"),
+              endDate: format(dateRange.to, "yyyy-MM-dd"),
+              source: selectedSource === "todas" ? null : selectedSource,
+              campaign: selectedCampaign === "campanhas" ? null : selectedCampaign,
+              location: locationFilter,
+            } : null} />
+
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Pedidos do período</h2>
+
+
+                {salesReportMonths.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 border-b border-border px-6 py-3 shrink-0">
+                    <Button
+                      type="button"
+                      onClick={() => setReportMonthIndex((i) => Math.min(i + 1, salesReportMonths.length - 1))}
+                      disabled={reportMonthIndex >= salesReportMonths.length - 1}
+                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
+                    >
+                      ‹ Anterior
+                    </Button>
+                    <span className="text-sm font-semibold capitalize">{currentReportMonth?.label}</span>
+                    <Button
+                      type="button"
+                      onClick={() => setReportMonthIndex((i) => Math.max(i - 1, 0))}
+                      disabled={reportMonthIndex <= 0}
+                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
+                    >
+                      Próximo ›
+                    </Button>
+                  </div>
+                )}
+
+                <MarketingReportTable rows={(currentReportMonth?.rows ?? []).map(row => ({ id: row.id, label: row.customer, detail: `${format(new Date(row.dateIso), "dd/MM/yyyy HH:mm")} · #${row.code}`, quantity: row.itemCount, revenue: row.total, status: row.status }))} nameLabel="Cliente / Pedido" quantityLabel="Itens" revenueLabel="Valor" loading={salesReportLoading} />
+</section>
+
+            {/* Relatório de cupons */}
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-2 text-lg font-semibold">Cupons Utilizados</h2>
+                <p className="mb-4 text-sm text-muted-foreground">
+                  {salesSummary && !couponsLoading
+                    ? `${couponRows.reduce((a, r) => a + r.uses, 0)} de ${salesSummary.orderCount} pedidos${selectedCampaign !== "campanhas" ? " da campanha" : ""} com cupom (${salesSummary.orderCount ? ((couponRows.reduce((a, r) => a + r.uses, 0) / salesSummary.orderCount) * 100).toFixed(1).replace(".", ",") : "0,0"}%)`
+                    : "…"}
+                </p>
+
+                <MarketingReportTable rows={couponRows.map(row => ({ id: row.name, label: row.name, detail: `${row.share.toFixed(1)}% dos usos`, quantity: row.uses, revenue: row.totalDiscount }))} nameLabel="Cupom" quantityLabel="Usos" revenueLabel="Desconto e custo de brindes" totalLabel="Total de descontos e brindes" loading={couponsLoading} />
+</section>
+
+
+
+
+
+            {/* Detalhamento: Quantidade de Vendas */}
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Destaques do período</h2>
+
+                <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold">Top 3 dias com mais pedidos:</p>
+                    {orderCountDetail && orderCountDetail.topDays.length > 0 ? (
+                      <ul className="space-y-1">
+                        {orderCountDetail.topDays.map((d) => (
+                          <li key={d.date} className="text-xs text-foreground">
+                            {format(new Date(`${d.date}T00:00:00`), "dd/MM/yyyy")} -&nbsp;&nbsp;
+                            {d.orders} {d.orders === 1 ? "pedido" : "pedidos"}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {orderCountLoading ? "Carregando…" : "Sem vendas no período."}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-sm font-semibold">Top 3 produtos mais vendidos:</p>
+                    {orderCountDetail && orderCountDetail.topProducts.length > 0 ? (
+                      <ul className="space-y-1">
+                        {orderCountDetail.topProducts.map((p, i) => (
+                          <li key={`${p.name}-${p.size ?? ""}-${i}`} className="text-xs text-foreground">
+                            {p.quantity} {p.category ? `${p.category} ` : ""}
+                            {p.name}
+                            {p.size ? ` "${p.size}"` : ""} - {formatBRL(p.revenue)}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {orderCountLoading ? "Carregando…" : "Sem produtos vendidos no período."}
+                      </p>
+                    )}
+                  </div>
+
+                  
+                </div>
+              
+</section>
+
           </>
         )}
 
         {metricType === "produtos" && (
           <>
+            <p className="mb-4 text-xs text-muted-foreground">Ranking e visualizações: eventos do cardápio, filtrados por origem e campanha. Localização aplica-se somente ao relatório de produtos vendidos.</p>
             {/* Cards de produtos */}
             <div className="grid grid-cols-2 sm:grid-cols-2 gap-4 mb-8">
               <MetricCard
@@ -1890,7 +1701,6 @@ const MarketingMetrics: React.FC = () => {
                 selected={selectedProductMetric === "productViews"}
                 onClick={() => {
                   setSelectedProductMetric("productViews");
-                  setProductDetail("productViews");
                 }}
                 showInfoIcon
               />
@@ -1911,34 +1721,16 @@ const MarketingMetrics: React.FC = () => {
                 selected={selectedProductMetric === "productSales"}
                 onClick={() => {
                   setSelectedProductMetric("productSales");
-                  setProductDetail("productSales");
                 }}
                 showInfoIcon
               />
             </div>
 
             {/* Detalhamento — Top 5 produtos */}
-            <Dialog open={productDetail !== null} onOpenChange={(open) => !open && setProductDetail(null)}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto border-0 bg-card text-card-foreground">
-                <DialogHeader className="relative border-b border-border p-6 pb-4">
-                  <DialogTitle className="text-xl font-bold pr-10">
-                    {productDetail ? productMetricLabels[productDetail] : "Detalhamento"}
-                  </DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setProductDetail(null)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-                <div className="p-6 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Ranking de produtos · Top 5 Produtos mais Visualizados</h2>
+
+                <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
                   {productsLoading ? (
                     <p className="text-sm text-muted-foreground">Carregando…</p>
                   ) : (productDetail === "productSales"
@@ -1948,8 +1740,8 @@ const MarketingMetrics: React.FC = () => {
                     <p className="text-sm text-muted-foreground">Sem dados no período.</p>
                   ) : (
                     (productDetail === "productSales"
-                      ? productRanking!.topSold
-                      : productRanking!.topViewed
+                      ? (productRanking?.topSold ?? [])
+                      : (productRanking?.topViewed ?? [])
                     ).map((row, i) => (
                       <div
                         key={row.productId}
@@ -1971,12 +1763,46 @@ const MarketingMetrics: React.FC = () => {
                     ))
                   )}
                 </div>
-              </DialogContent>
-            </Dialog>
+              
+</section>
+
+            {/* Relatório Completo de Produtos Vendidos */}
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Produtos vendidos por categoria</h2>
+
+
+                {productsReportMonths.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 border-b border-border px-6 py-3 shrink-0">
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        setProductsMonthIndex((i) => Math.min(i + 1, productsReportMonths.length - 1))
+                      }
+                      disabled={productsMonthIndex >= productsReportMonths.length - 1}
+                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
+                    >
+                      ‹ Anterior
+                    </Button>
+                    <span className="text-sm font-semibold capitalize">{currentProductsMonth?.label}</span>
+                    <Button
+                      type="button"
+                      onClick={() => setProductsMonthIndex((i) => Math.max(i - 1, 0))}
+                      disabled={productsMonthIndex <= 0}
+                      className="rounded-lg border border-border px-3 py-1 text-xs disabled:opacity-40"
+                    >
+                      Próximo ›
+                    </Button>
+                  </div>
+                )}
+
+                <MarketingReportTable rows={(currentProductsMonth?.categories ?? []).flatMap(cat => cat.rows.map((row, i) => ({ id: `${cat.category}-${row.menuItemId ?? row.name}-${row.size ?? ""}-${i}`, label: `${row.name}${row.size ? ` · ${row.size}` : ""}`, detail: cat.category, quantity: row.quantity, revenue: row.revenue })))} nameLabel="Produto / Categoria" quantityLabel="Unidades" revenueLabel="Receita dos itens" loading={productsReportLoading} />
+</section>
+
+
 
             {/* Evolução diária da métrica de produtos selecionada */}
-            <Card className="border-0 bg-card text-card-foreground">
-              <CardContent className="p-5">
+            <section className="my-8 border-t border-border pt-6">
+              <div>
                 <div className="flex items-center justify-between mb-4">
                   <p className="text-sm font-medium text-muted-foreground">
                     {productMetricLabels[selectedProductMetric]}
@@ -2040,16 +1866,18 @@ const MarketingMetrics: React.FC = () => {
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
           </>
         )}
+
+        
 
         {metricType === "funil" && (
           <>
             {/* Funil de vendas */}
-            <Card className="border-0 bg-card text-card-foreground mb-8">
-              <CardContent className="p-4 sm:p-5">
+            <section className="mb-8 border-y border-border py-5">
+              <div>
                 <div className="space-y-3 sm:hidden">
                   {funnelStages.map((stage, i) => {
                     const maxValue = Math.max(...funnelStages.map((item) => item.value), 1);
@@ -2080,7 +1908,7 @@ const MarketingMetrics: React.FC = () => {
                   })}
                 </div>
 
-                <div className="hidden items-start sm:flex">
+                <div className="hidden items-start overflow-x-auto sm:flex">
                   {funnelStages.map((stage, i) => {
                     // Escala por raiz quadrada para as etapas finais não sumirem
                     const widthWeight = Math.sqrt(stage.value);
@@ -2096,8 +1924,8 @@ const MarketingMetrics: React.FC = () => {
                     return (
                       <div
                         key={stage.label}
-                        style={{ flexGrow: widthWeight, flexBasis: 0 }}
-                        className={cn("min-w-0", i > 0 && "-ml-3")}
+                        style={{ flexGrow: Math.max(1, widthWeight), flexBasis: 0 }}
+                        className={cn("min-w-[90px]", i > 0 && "-ml-3")}
                       >
                         <p className="mb-2 flex h-9 items-end justify-center px-1 text-center text-[10px] sm:text-xs font-medium leading-tight text-muted-foreground">
                           {stage.label}
@@ -2106,7 +1934,7 @@ const MarketingMetrics: React.FC = () => {
                           className="flex h-16 sm:h-24 items-center justify-center"
                           style={{ backgroundColor: `hsl(var(--primary) / ${opacity})`, clipPath }}
                         >
-                          <span className="px-4 text-xs sm:text-xl font-bold text-white whitespace-nowrap">
+                          <span className="px-4 text-xs sm:text-xl font-bold text-primary-foreground whitespace-nowrap">
                             {formatNumber(stage.value)}
                           </span>
                         </div>
@@ -2117,23 +1945,21 @@ const MarketingMetrics: React.FC = () => {
                     );
                   })}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
 
             {/* Cards do funil (dados reais, todos clicáveis) */}
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-8 gap-4 mb-8">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
               {(Object.keys(funnelMetricLabels) as FunnelMetricKey[]).map((key) => (
                 <MetricCard
                   key={key}
                   label={funnelMetricLabels[key]}
                   value={funnelCardValue(key)}
                   change={funnelChange(key)?.label ?? null}
-                  isPositive={funnelChange(key)?.isPositive ?? true}
+                  isPositive={funnelChange(key) ? (["abandonoCarrinho", "desistenciaCheckout", "tempoCheckout"].includes(key) ? !funnelChange(key)?.isPositive : funnelChange(key)?.isPositive) : true}
                   selected={selectedFunnelMetric === key}
                   onClick={() => {
                     setSelectedFunnelMetric(key);
-                    if (key === "abandonoCarrinho" || key === "desistenciaCheckout" || key === "taxaConversao")
-                      setFunnelDetail(key);
                   }}
                   showInfoIcon={
                     key === "abandonoCarrinho" || key === "desistenciaCheckout" || key === "taxaConversao"
@@ -2142,28 +1968,12 @@ const MarketingMetrics: React.FC = () => {
               ))}
             </div>
 
-            {/* Detalhamento mockado do funil */}
-            <Dialog open={funnelDetail !== null} onOpenChange={(open) => !open && setFunnelDetail(null)}>
-              <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-2xl w-[95vw] max-h-[90vh] overflow-y-auto border-0 bg-card text-card-foreground">
-                <DialogHeader className="relative border-b border-border p-6 pb-4">
-                  <DialogTitle className="text-xl font-bold pr-10">
-                    {funnelDetail ? funnelMetricLabels[funnelDetail] : "Detalhamento"}
-                  </DialogTitle>
-                  <DialogDescription className="text-muted-foreground">
-                    {dateRange?.from && dateRange?.to
-                      ? `${format(dateRange.from, "dd/MM/yyyy")} - ${format(dateRange.to, "dd/MM/yyyy")}`
-                      : "Período selecionado"}
-                  </DialogDescription>
-                  <button
-                    type="button"
-                    onClick={() => setFunnelDetail(null)}
-                    className="absolute right-4 top-4 rounded-full bg-destructive p-2 text-white shadow-lg hover:bg-destructive/90 transition-colors"
-                    aria-label="Fechar"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
-                </DialogHeader>
-                <div className="p-6 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+            {/* Detalhamento do funil */}
+            {["abandonoCarrinho", "taxaConversao", "desistenciaCheckout"].includes(funnelDetail) && (
+            <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Detalhamento do funil · eventos do cardápio</h2>
+
+                <div className="py-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
                   {!funnel ? (
                     <p className="text-sm text-muted-foreground">Carregando…</p>
                   ) : funnelDetail === "abandonoCarrinho" ? (
@@ -2235,12 +2045,13 @@ const MarketingMetrics: React.FC = () => {
                     </>
                   )}
                 </div>
-              </DialogContent>
-            </Dialog>
+              
+</section>
+            )}
 
-            {/* Evolução da métrica selecionada (mockup) */}
-            <Card className="border-0 bg-card text-card-foreground">
-              <CardContent className="p-5">
+            {/* Evolução da métrica selecionada */}
+            <section className="my-8 border-t border-border pt-6">
+              <div>
                 <div className="flex items-center justify-between mb-4">
                   <p className="text-sm font-medium text-muted-foreground">
                     Evolução — {funnelMetricLabels[selectedFunnelMetric]}
@@ -2301,18 +2112,16 @@ const MarketingMetrics: React.FC = () => {
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
           </>
         )}
 
-        {(metricType === "visitas" || metricType === "ga4" || metricType === "geral") && (
+        {(metricType === "visitas") && (
           <>
-        {metricType === "geral" && (
-          <h2 className="text-lg font-semibold mb-4">Aquisição</h2>
-        )}
+        <h2 className="text-lg font-semibold mb-4">Visitas ao cardápio · Dados internos</h2>
         {/* Metric cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-4 mb-8">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
           <MetricCard
             label="Total de Visitas"
             value={visits ? formatNumber(visits.totalVisits) : "…"}
@@ -2367,6 +2176,14 @@ const MarketingMetrics: React.FC = () => {
             change={visitChange("averageVisitDurationSeconds")?.label ?? null}
             isPositive={visitChange("averageVisitDurationSeconds")?.isPositive ?? true}
           />
+          {selectedCampaign !== "campanhas" && (
+            <MetricCard
+              label="Sessões da Campanha"
+              value={bounce ? formatNumber(bounce.totalSessions) : "…"}
+              change={bounce && prevBounce ? computeChange(bounce.totalSessions, prevBounce.totalSessions)?.label ?? null : null}
+              isPositive={bounce && prevBounce ? computeChange(bounce.totalSessions, prevBounce.totalSessions)?.isPositive ?? true : true}
+            />
+          )}
           <MetricCard
             label="Taxa de Rejeição"
             value={bounce ? `${bounce.rate.toFixed(1).replace(".", ",")}%` : "…"}
@@ -2378,31 +2195,15 @@ const MarketingMetrics: React.FC = () => {
                 ? !(computeChange(bounce.rate, prevBounce.rate)?.isPositive ?? false)
                 : true
             }
-            onClick={() => setBounceDetailsOpen(true)}
-            showInfoIcon
           />
-          <MetricCard label="Scroll to Goals:" value="—" />
         </div>
 
         {/* Modal — detalhamento da Taxa de Rejeição */}
-        <Dialog open={bounceDetailsOpen} onOpenChange={setBounceDetailsOpen}>
-          <DialogContent className="[&>button]:hidden max-sm:fixed max-sm:inset-0 max-sm:left-0 max-sm:top-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:max-w-none max-sm:h-screen max-sm:rounded-none max-sm:p-0 sm:max-w-3xl w-[95vw] max-h-[90vh] overflow-y-auto border-0 bg-card text-card-foreground">
-            <DialogHeader className="relative border-b border-border p-6 pb-4">
-              <DialogTitle className="text-xl font-bold pr-10">Detalhamento — Taxa de Rejeição</DialogTitle>
-              <DialogDescription className="text-muted-foreground">
-                Sessões que registraram apenas um evento no período.
-              </DialogDescription>
-              <button
-                type="button"
-                onClick={() => setBounceDetailsOpen(false)}
-                className="absolute right-4 top-4 rounded-md p-1 text-muted-foreground hover:bg-muted transition-colors"
-                aria-label="Fechar"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </DialogHeader>
+        <section className="my-8 min-w-0 border-t border-border pt-6">
+<h2 className="mb-4 text-lg font-semibold">Detalhamento — Taxa de Rejeição</h2>
 
-            <div className="p-6 grid gap-4 sm:grid-cols-3">
+
+            <div className="py-4 grid gap-4 sm:grid-cols-3">
               <div className="rounded-lg bg-muted/40 p-4">
                 <p className="text-sm text-muted-foreground">Taxa de rejeição</p>
                 <p className="text-2xl font-bold">
@@ -2425,14 +2226,14 @@ const MarketingMetrics: React.FC = () => {
                 </p>
               </div>
             </div>
-          </DialogContent>
-        </Dialog>
+          
+</section>
 
 
         {/* Chart (somente nas vistas Visitas/GA4) */}
-        {(metricType === "visitas" || metricType === "ga4") && (
-        <Card className="border-0 bg-card text-card-foreground">
-          <CardContent className="p-5">
+        {(metricType === "visitas") && (
+        <section className="mt-8 border-t border-border pt-6">
+          <div>
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm font-medium text-muted-foreground">
                 {metricLabels[selectedMetric]}
@@ -2506,11 +2307,16 @@ const MarketingMetrics: React.FC = () => {
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </section>
         )}
           </>
         )}
+        {activeTab === "reports" && dateRange?.from && <MarketingReports from={dateRange.from} to={dateRange.to ?? dateRange.from} periodLabel={activePreset} />}
+        {activeTab === "clients" && <CustomerLtvReport from={dateRange?.from} to={dateRange?.to ?? dateRange?.from} />}
+        {activeTab === "acquisition" && dateRange?.from && dateRange?.to && <MarketingAttributionReports start={format(dateRange.from, "yyyy-MM-dd")} end={format(dateRange.to, "yyyy-MM-dd")} />}
+        {activeTab === "acquisition" && dateRange?.from && dateRange?.to && <section className="mt-8 border-t border-border pt-6"><h2 className="mb-2 text-lg font-semibold">Aparelhos, sistemas e navegadores · Cardápio</h2><p className="mb-4 text-xs text-muted-foreground">Respeita os filtros de período, origem, campanha e localização.</p><DeviceMetrics from={dateRange.from} to={dateRange.to} source={selectedSource !== "todas" ? selectedSource : null} campaign={selectedCampaign !== "campanhas" ? selectedCampaign : null} locField={locationMode !== "todas" ? locationMode : null} locValue={locationMode !== "todas" ? locationValue : null} /></section>}
+        {(activeTab === "acquisition" || activeTab === "hours") && dateRange?.from && dateRange?.to && <MarketingGA4Reports start={format(dateRange.from, "yyyy-MM-dd")} end={format(dateRange.to, "yyyy-MM-dd")} mode={activeTab === "hours" ? "hours" : "acquisition"} />}
       </div>
     </div>
   );

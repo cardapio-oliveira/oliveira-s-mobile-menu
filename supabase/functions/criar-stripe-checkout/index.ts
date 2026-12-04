@@ -83,7 +83,7 @@ Deno.serve(async (req) => {
     params.append("line_items[0][price_data][unit_amount]", String(amountCents));
     params.append(
       "line_items[0][price_data][product_data][name]",
-      body.description || `Pedido ${body.orderId.slice(0, 8)}`,
+      body.description || `Pedido #${body.orderId.slice(0, 6)}`,
     );
 
     const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {

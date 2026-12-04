@@ -1,3 +1,4 @@
+import { getCartLineId } from "@/contexts/CartContext";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { Calculator as PageIcon } from "lucide-react";
 import React, { useState, useEffect } from "react";
@@ -490,7 +491,7 @@ const PDV = () => {
                       </div>
                       <div className="flex items-center gap-2">
                         <Button
-                          onClick={() => decreaseQuantity(item.id)}
+                          onClick={() => decreaseQuantity(getCartLineId(item))}
                           size="sm"
                           variant="outline"
                           className="h-8 w-8 p-0"
@@ -499,7 +500,7 @@ const PDV = () => {
                         </Button>
                         <span className="w-8 text-center">{item.quantity}</span>
                         <Button
-                          onClick={() => increaseQuantity(item.id)}
+                          onClick={() => increaseQuantity(getCartLineId(item))}
                           size="sm"
                           variant="outline"
                           className="h-8 w-8 p-0"
@@ -507,7 +508,7 @@ const PDV = () => {
                           <Plus className="h-4 w-4" />
                         </Button>
                         <Button
-                          onClick={() => removeFromCart(item.id)}
+                          onClick={() => removeFromCart(getCartLineId(item))}
                           size="sm"
                           variant="destructive"
                           className="h-8 w-8 p-0"

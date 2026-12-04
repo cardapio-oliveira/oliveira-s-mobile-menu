@@ -33,7 +33,7 @@ const minPriceOf = (i: MenuItem) => {
 };
 
 const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string) => void }, MenuItemCardProps>(({ item, isTwoColumns: isTwoColumnsProp, priority = false, variant = "card" }, ref) => {
-  const { addToCart, addItem } = useCart();
+  const { addToCart, addItem, setIsCartOpen } = useCart();
   const { settings } = useLayoutSettings();
   const isTwoColumns = isTwoColumnsProp ?? settings.layout_colunas_mobile === '2';
   const { firstHalf, startHalfPizza, cancelHalfPizza } = useHalfPizza();
@@ -285,11 +285,13 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
     });
     setTempCombinedItem(null);
     setSubItem(null);
+    setTimeout(() => setIsCartOpen(true), 300);
   };
 
   const handleQuantityConfirm = (menuItem: MenuItem & { selectedSize?: PizzaSize }, quantity: number) => {
     addItem({ ...menuItem, quantity });
     setSubItem(null);
+    setTimeout(() => setIsCartOpen(true), 300);
   };
 
   const handlePizzaCombination = (combinedItem: MenuItem) => {
@@ -330,13 +332,13 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
               {isOutOfStock(item) ? 'Esgotado' : formatCurrency(listPrice.price)}
             </span>
           </div>
-          <Button size="icon" className="h-8 w-8 rounded-full" aria-label={`Adicionar ${item.name}`} onClick={handleButtonClick} disabled={listDisabled} style={{ backgroundColor: settings.cor_botao_adicionar || undefined }}>
+          <Button size="icon" className="h-8 w-8 rounded-full" aria-label={`Adicionar ${item.name}`} onClick={handleButtonClick} disabled={listDisabled} style={{ backgroundColor: settings.cor_botao_adicionar || undefined, color: settings.cor_fonte_botao_adicionar || '#ffffff' }}>
             <PlusCircle className="h-4 w-4" />
           </Button>
         </div>
       </div>
       ) : (
-      <div className={`food-item h-full rounded-lg overflow-hidden shadow-md p-3 sm:p-4 flex flex-col ${isUnavailable(item) ? 'opacity-50 grayscale' : ''}`} style={{ backgroundColor: settings.cor_background_header, color: settings.cor_fonte }} data-product-id={item.id}>
+      <div className={`food-item h-full rounded-lg overflow-hidden shadow-md p-3 sm:p-4 flex flex-col ${isUnavailable(item) ? 'opacity-50 grayscale' : ''}`} style={{ backgroundColor: settings.cor_background_cards, color: settings.cor_fonte }} data-product-id={item.id}>
         <div
           className={`aspect-[4/3] overflow-hidden rounded-md mb-3 ${isUnavailable(item) ? 'cursor-not-allowed' : 'cursor-pointer'}`}
           onClick={() => {
@@ -385,7 +387,7 @@ const MenuItemCard = React.forwardRef<{ triggerClick: (targetSubItemId?: string)
           <Button
             onClick={handleButtonClick}
             className={`add-to-cart-btn ${isTwoColumns ? '!text-xs !px-2 !py-1 !min-h-0 !h-7 w-full' : ''}`}
-            style={{ backgroundColor: settings.cor_botao_adicionar || '#4CAF50' }}
+            style={{ backgroundColor: settings.cor_botao_adicionar || '#4CAF50', color: settings.cor_fonte_botao_adicionar || '#ffffff' }}
             size="sm"
             disabled={loading || isUnavailable(item) || (!hasSubmenu && item.hasVariations && Object.keys(groups).length === 0)}
           >

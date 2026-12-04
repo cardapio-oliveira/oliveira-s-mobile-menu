@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
+import AutoCouponApplier from "@/components/AutoCouponApplier";
 import { HalfPizzaProvider } from "@/contexts/HalfPizzaContext";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LayoutSettingsProvider } from "@/hooks/useLayoutSettings";
@@ -31,6 +32,7 @@ import BannerModal from "./components/BannerModal";
 
 import Checkout from "./pages/Checkout";
 import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import AdminCupons from "@/pages/AdminCupons";
 import MinhaEmpresa from "@/pages/MinhaEmpresa";
 import Logistica from "@/pages/Logistica";
@@ -38,6 +40,7 @@ import MeusPedidos from "./pages/MeusPedidos";
 import Fidelidade from "./pages/Fidelidade";
 import Marketing from "./pages/Marketing";
 import MarketingMetrics from "./pages/MarketingMetrics";
+import CarrinhosAbandonados from "./pages/CarrinhosAbandonados";
 import AdminMetrics from "./pages/AdminMetrics";
 import AdminIntelligence from "./pages/AdminIntelligence";
 import Configuracoes from "./pages/Configuracoes";
@@ -49,11 +52,13 @@ import ConfiguracaoMesas from "./pages/ConfiguracaoMesas";
 import Exportacoes from "./pages/Exportacoes";
 import Banners from "./pages/Banners";
 import Manual from "./pages/Manual";
+import AdminSugestoes from "./pages/AdminSugestoes";
 import Cover from "./pages/Cover";
 import MinhaConta from "./pages/MinhaConta";
 import PlanoFidelidade from "./pages/PlanoFidelidade";
 import Info from "./pages/Info";
 import GA4Metrics from "./pages/GA4Metrics";
+import PoliticaPrivacidade from "./pages/PoliticaPrivacidade";
 
 const queryClient = new QueryClient();
 
@@ -100,6 +105,7 @@ const AppRoutes = () => {
     '/fidelidade',
     '/marketing',
     '/marketing-metrics',
+    '/carrinhos-abandonados',
     '/configuracoes',
     '/impressao',
     '/admin-intelligence',
@@ -107,6 +113,7 @@ const AppRoutes = () => {
     '/banners',
     '/exportacoes',
     '/manual',
+    '/sugestoes',
     '/configuracao-mesas',
     '/cardapio-qr',
     '/checkout-mesa'
@@ -114,10 +121,12 @@ const AppRoutes = () => {
   
   useAdminOrderWatcher();
 
-  const coverRoutes = ['/', '/minha-conta', '/plano-fidelidade', '/info'];
+  const coverRoutes = ['/', '/minha-conta', '/plano-fidelidade', '/info', '/politica-de-privacidade', '/login', '/register', '/forgot-password', '/reset-password', '/orders'];
+  const path = location.pathname.toLowerCase();
   const isAdminPage =
-    adminRoutes.some(route => location.pathname.startsWith(route)) ||
-    coverRoutes.includes(location.pathname);
+    path.includes('admin') ||
+    adminRoutes.some(route => path.startsWith(route)) ||
+    coverRoutes.includes(path.replace(/\/+$/, '') || '/');
 
   return (
     <>
@@ -127,12 +136,14 @@ const AppRoutes = () => {
         <Route path="/minha-conta" element={<MinhaConta />} />
         <Route path="/plano-fidelidade" element={<PlanoFidelidade />} />
         <Route path="/info" element={<Info />} />
+        <Route path="/politica-de-privacidade" element={<PoliticaPrivacidade />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/checkout" element={<Checkout />} />
         <Route path="/meus-pedidos" element={<MeusPedidos />} />
         
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/admin-dashboard" element={
           <AdminRoute>
             <AdminDashboard />
@@ -185,6 +196,11 @@ const AppRoutes = () => {
         <Route path="/marketing" element={
           <AdminRoute>
             <Marketing />
+          </AdminRoute>
+        } />
+        <Route path="/carrinhos-abandonados" element={
+          <AdminRoute>
+            <CarrinhosAbandonados />
           </AdminRoute>
         } />
         <Route path="/marketing-metrics" element={
@@ -244,6 +260,7 @@ const AppRoutes = () => {
             <Manual />
           </AdminRoute>
         } />
+        <Route path="/sugestoes" element={<AdminRoute><AdminSugestoes /></AdminRoute>} />
         <Route path="/api/*" element={<Api />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -261,6 +278,7 @@ const App = () => (
           <CartProvider>
             <HalfPizzaProvider>
             <Toaster />
+            <AutoCouponApplier />
             <Sonner />
             <BrowserRouter>
               <AppRoutes />

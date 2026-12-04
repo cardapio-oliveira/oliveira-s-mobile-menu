@@ -1,3 +1,4 @@
+import { getCartLineId } from "@/contexts/CartContext";
 import { firePixWebhook } from "@/utils/pixWebhook";
 //checkout.tsx
 import React, { useState, useEffect, useRef } from "react";
@@ -46,11 +47,11 @@ import { useStoreOpen } from "@/hooks/useStoreOpen";
 import { useUserRole } from "@/hooks/useUserRole";
 import StoreClosedBanner from "@/components/StoreClosedBanner";
 import { dismissPromoRequirementsToast, showPromoRequirementsToast } from "@/utils/promoRequirementsToast";
-import { getFirstPurchaseCouponBlockMessage, validateFirstPurchaseCoupon } from "@/services/couponEligibilityService";
+import { getFirstPurchaseCouponBlockMessage, validateFirstPurchaseCoupon, validateRelativeCoupon, getRelativeCouponBlockMessage } from "@/services/couponEligibilityService";
 import { getOrderItemDisplayName } from "@/utils/orderItemDisplay";
 
 const Checkout = () => {
-  const { cartItems, cartTotal, clearCart, removeFromCart, updateCartItemByIndex, appliedCoupon, setAppliedCoupon, discountAmount, finalTotal, isCouponRequirementsMet } = useCart();
+  const { cartItems, cartTotal, clearCart, removeFromCart, updateCartItemByIndex, appliedCoupon, setAppliedCoupon, discountAmount, finalTotal, isCouponRequirementsMet, couponMinimumShortfall } = useCart();
   const { currentUser } = useAuth();
   const { isOpen: storeIsOpen, loading: storeOpenLoading } = useStoreOpen();
   const { role } = useUserRole();
@@ -88,7 +89,7 @@ const Checkout = () => {
   
   // Verificar se algum item do carrinho tem frete grátis
   // Para pizza meio a meio, ambos os sabores precisam ter freteGratis
-  const hasFreteGratis = (appliedCoupon?.tipo === "frete_gratis") || cartItems.some(item => {
+  const hasFreteGratis = (appliedCoupon?.tipo === "frete_gratis" && couponMinimumShortfall === 0) || cartItems.some(item => {
     if (item.isHalfPizza) {
       return item.freteGratis === true;
     }
@@ -552,6 +553,16 @@ const handleSubmit = async (e: React.FormEvent) => {
     return;
   }
 
+  // Cupom pausado por pedido mínimo não atingido
+  if (appliedCoupon && couponMinimumShortfall > 0) {
+    toast({
+      title: "Pedido mínimo do cupom não atingido",
+      description: `Faltam ${formatCurrency(couponMinimumShortfall)} para usar o cupom ${appliedCoupon.nome}. Adicione mais itens ou remova o cupom.`,
+      variant: "destructive",
+    });
+    return;
+  }
+
   // Bloquear se cupom "compre e ganhe" estiver sem requisitos atendidos
   if (appliedCoupon?.tipo === "compre_e_ganhe" && !isCouponRequirementsMet()) {
     dismissPromoRequirementsToast();
@@ -598,11 +609,17 @@ const handleSubmit = async (e: React.FormEvent) => {
   if (appliedCoupon) {
     const { data: freshCoupon, error: couponRefreshError } = await supabase
       .from("cupons" as any)
-      .select("id, nome, primeira_compra_apenas")
+      .select("id, nome, primeira_compra_apenas, validade_apos_ultima_compra_dias")
       .eq("id", appliedCoupon.id)
       .maybeSingle();
 
     const couponForValidation = (freshCoupon as any) || appliedCoupon;
+    const relativeValidation = await validateRelativeCoupon(couponForValidation, currentUser);
+    if (!relativeValidation.eligible) {
+      setAppliedCoupon(null);
+      toast({ title: "Cupom removido", description: getRelativeCouponBlockMessage(relativeValidation.reason), variant: "destructive" });
+      return;
+    }
     if (couponRefreshError || couponForValidation?.primeira_compra_apenas) {
       const validation = couponRefreshError
         ? { eligible: false, reason: "validation_error" as const, hasPreviousPurchase: false }
@@ -1005,7 +1022,7 @@ const proceedWithOrder = async () => {
 
 
     // Registrar uso do cupom via Edge Function (usa service role para bypass de RLS)
-    if (appliedCoupon) {
+    if (appliedCoupon && appliedCoupon.validade_apos_ultima_compra_dias == null) {
       console.log("[CHECKOUT] Chamando Edge Function para registrar uso do cupom...");
       try {
         const { data: registroData, error: registroError } = await supabase.functions.invoke(
@@ -1349,7 +1366,7 @@ const proceedWithOrder = async () => {
         <Card>
           <CardContent className="flex flex-col items-center justify-center p-8">
             <h2 className="text-xl font-semibold mb-4">Seu carrinho está vazio</h2>
-            <Button onClick={() => navigate("/")} variant="outline">
+            <Button onClick={() => navigate("/cardapio")} variant="outline">
               Voltar ao cardápio
             </Button>
           </CardContent>
@@ -1624,7 +1641,7 @@ const proceedWithOrder = async () => {
                       {!(item as any).__couponGiftId && (
                         <button
                           type="button"
-                          onClick={() => setItemToDelete(item.id)}
+                          onClick={() => setItemToDelete(getCartLineId(item))}
                           className="text-muted-foreground hover:text-destructive transition-colors p-1"
                           title="Remover item"
                         >
@@ -1847,7 +1864,7 @@ const proceedWithOrder = async () => {
             type="button"
             variant="outline"
             className="w-full h-9 bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200"
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/cardapio")}
           >
             🍕 Adicionar mais itens
           </Button>

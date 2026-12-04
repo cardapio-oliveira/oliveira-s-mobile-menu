@@ -1,3 +1,4 @@
+import { itemMatchesRequirement, computeGiftCycles } from "@/utils/couponMatch";
 import React, { useState } from "react";
 import { Tag, Gift, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { formatCurrency } from "@/lib/utils";
 import { trackCheckoutEvent } from "@/services/checkoutEventService";
 import { showPromoRequirementsToast, dismissPromoRequirementsToast } from "@/utils/promoRequirementsToast";
 import GiftOptionsPicker from "@/components/GiftOptionsPicker";
-import { getFirstPurchaseCouponBlockMessage, validateFirstPurchaseCoupon } from "@/services/couponEligibilityService";
+import { getFirstPurchaseCouponBlockMessage, validateFirstPurchaseCoupon, validateRelativeCoupon, getRelativeCouponBlockMessage } from "@/services/couponEligibilityService";
 
 
 const computeDiscountValue = (cupom: any, cartTotal: number): number => {
@@ -21,7 +22,7 @@ const computeDiscountValue = (cupom: any, cartTotal: number): number => {
 };
 
 const CouponField: React.FC = () => {
-  const { cartItems, cartTotal, appliedCoupon, setAppliedCoupon, setBrindesEscolhidos } = useCart();
+  const { cartItems, cartTotal, appliedCoupon, setAppliedCoupon, setBrindesEscolhidos, couponMinimumShortfall } = useCart();
 
   const { currentUser } = useAuth();
   const { toast } = useToast();
@@ -68,6 +69,7 @@ const CouponField: React.FC = () => {
       const today = new Date();
       const dataInicio = new Date(cupomData.data_inicio);
       const dataFim = new Date(cupomData.data_fim);
+      dataFim.setHours(23, 59, 59, 999);
       if (today < dataInicio || today > dataFim) {
         logInvalid();
         toast({ title: "Cupom expirado", description: "Este cupom não está mais válido", variant: "destructive" });
@@ -96,7 +98,14 @@ const CouponField: React.FC = () => {
         }
       }
 
-      if (currentUser && cupomData.usos_por_usuario !== null && cupomData.usos_por_usuario !== undefined) {
+      const relativeValidation = await validateRelativeCoupon(cupomData, currentUser);
+      if (!relativeValidation.eligible) {
+        logInvalid();
+        toast({ title: "Cupom indisponível", description: getRelativeCouponBlockMessage(relativeValidation.reason), variant: "destructive" });
+        return;
+      }
+
+      if (cupomData.validade_apos_ultima_compra_dias == null && currentUser && cupomData.usos_por_usuario !== null && cupomData.usos_por_usuario !== undefined) {
         const { data: userData } = await supabase
           .from("users" as any)
           .select("id")
@@ -150,6 +159,9 @@ const CouponField: React.FC = () => {
         produtos_requeridos: cupomData.produtos_requeridos ?? null,
         produto_brinde: cupomData.produto_brinde ?? null,
         primeira_compra_apenas: cupomData.primeira_compra_apenas ?? false,
+        validade_apos_ultima_compra_dias: cupomData.validade_apos_ultima_compra_dias ?? null,
+        validade_cliente_ate: relativeValidation.expires_at ?? null,
+        valor_minimo_pedido: Number(cupomData.valor_minimo_pedido) || 0,
       });
 
       trackCheckoutEvent({
@@ -178,11 +190,7 @@ const CouponField: React.FC = () => {
         reqs.some((req: any) => {
             const ehCategoria = req.tipo === "categoria";
             const total = elegiveis
-              .filter((i: any) =>
-                ehCategoria
-                  ? req.category_id && i.category === req.category_id
-                  : i.id === req.product_id
-              )
+              .filter((i: any) => itemMatchesRequirement(i, req))
               .reduce((s: number, i: any) => s + (i.quantity || 0), 0);
             return total >= req.quantidade;
           });
@@ -237,6 +245,9 @@ const CouponField: React.FC = () => {
             <Tag className="h-4 w-4" />
             <span className="font-medium">{appliedCoupon.nome}</span>
           </div>
+          {appliedCoupon.validade_cliente_ate && (
+            <p className="text-xs text-muted-foreground">Válido para você até {new Date(appliedCoupon.validade_cliente_ate).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} · uso único</p>
+          )}
           <p className="text-green-600 text-xs">
             {appliedCoupon.tipo === "frete_gratis"
               ? "🚚 Frete Grátis"
@@ -246,25 +257,17 @@ const CouponField: React.FC = () => {
                 : `🎁 Brinde: ${appliedCoupon.produto_brinde?.quantidade || 1}x ${appliedCoupon.produto_brinde?.product_name || ""}`
               : `Desconto de ${appliedCoupon.tipo === "percentual" ? `${appliedCoupon.valor}%` : formatCurrency(appliedCoupon.valor)}`}
           </p>
+                  {couponMinimumShortfall > 0 && (
+                    <div className="rounded border border-yellow-400 bg-yellow-100 p-2 text-xs text-yellow-900">
+                      ⏸️ Cupom pausado: faltam <strong>{formatCurrency(couponMinimumShortfall)}</strong> para o pedido mínimo de {formatCurrency(Number(appliedCoupon.valor_minimo_pedido) || 0)}. Adicione mais itens para reativar o desconto.
+                    </div>
+                  )}
 
           {appliedCoupon.tipo === "compre_e_ganhe" &&
             appliedCoupon.produto_brinde?.modo === "escolha" && (() => {
               const requeridos = appliedCoupon.produtos_requeridos || [];
               const elegiveis = cartItems.filter((item: any) => !String(item.id).startsWith("gift-"));
-              const ciclos = requeridos.length
-                ? Math.min(
-                    ...requeridos.map((req: any) => {
-                      const totalNoCarrinho = elegiveis
-                        .filter((item: any) =>
-                          req.tipo === "categoria"
-                            ? req.category_id && item.category === req.category_id
-                            : item.id === req.product_id
-                        )
-                        .reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
-                      return Math.floor(totalNoCarrinho / Math.max(1, req.quantidade || 1));
-                    })
-                  )
-                : 1;
+              const ciclos = computeGiftCycles(cartItems, requeridos, appliedCoupon.produto_brinde?.concessao);
               const totalAlvo = (appliedCoupon.produto_brinde?.quantidade || 1) * Math.max(0, ciclos);
               const opcoes = appliedCoupon.produto_brinde?.opcoes || [];
               const escolhas = appliedCoupon.brindes_escolhidos || [];

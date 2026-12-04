@@ -42,6 +42,7 @@ type ProdutoRef = {
   quantidade: number;
   // Apenas para produto_brinde: modo "escolha" oferece várias opções
   modo?: "fixo" | "escolha";
+  concessao?: "por_pedido" | "acumulativo";
   opcoes?: { product_id: string; product_name: string }[];
 };
 
@@ -64,6 +65,7 @@ type Cupom = {
   produtos_requeridos?: ProdutoRef[] | null;
   produto_brinde?: ProdutoRef | null;
   primeira_compra_apenas?: boolean;
+  validade_apos_ultima_compra_dias?: number | null;
 };
 
 const initialForm: Partial<Cupom> = {
@@ -80,6 +82,7 @@ const initialForm: Partial<Cupom> = {
   produtos_requeridos: [],
   produto_brinde: null,
   primeira_compra_apenas: false,
+  validade_apos_ultima_compra_dias: null,
 };
 
 export default function AdminCupons() {
@@ -194,10 +197,17 @@ export default function AdminCupons() {
     }
 
 
+    if (form.validade_apos_ultima_compra_dias != null && (!Number.isInteger(form.validade_apos_ultima_compra_dias) || form.validade_apos_ultima_compra_dias < 1 || form.validade_apos_ultima_compra_dias > 3650)) {
+      toast({ title: "Validade inválida", description: "Informe de 1 a 3650 dias após a última compra.", variant: "destructive" });
+      return;
+    }
+
     setLoading(true);
 
     const payload = {
       ...form,
+      usos_por_usuario: form.validade_apos_ultima_compra_dias != null ? 1 : form.usos_por_usuario,
+      primeira_compra_apenas: form.validade_apos_ultima_compra_dias != null ? false : form.primeira_compra_apenas,
       // Para compre_e_ganhe, valor pode ser 0 (não é usado para desconto monetário)
       valor: form.tipo === "frete_gratis" || form.tipo === "compre_e_ganhe" ? 0 : (form.valor || 0),
     };
@@ -756,6 +766,35 @@ export default function AdminCupons() {
                     </Select>
                   </div>
 
+                  <div>
+                    <Label className="text-xs">Modo de concessão do brinde</Label>
+                    <Select
+                      value={form.produto_brinde?.concessao || "acumulativo"}
+                      onValueChange={(v) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          produto_brinde: {
+                            ...(prev.produto_brinde || ({ product_id: "", product_name: "", quantidade: 1, modo: "fixo" } as ProdutoRef)),
+                            concessao: v as "por_pedido" | "acumulativo",
+                          } as ProdutoRef,
+                        }))
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="por_pedido">Fixo por pedido (uma vez só)</SelectItem>
+                        <SelectItem value="acumulativo">A cada X itens exigidos (acumulativo)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {(form.produto_brinde?.concessao || "acumulativo") === "por_pedido"
+                        ? "O cliente recebe a quantidade do brinde uma única vez, quando o pedido atende às regras (inclusive o valor mínimo)."
+                        : "O brinde se multiplica: a cada quantidade exigida de itens participantes, o cliente ganha mais um brinde."}
+                    </p>
+                  </div>
+
                   {(form.produto_brinde?.modo || "fixo") === "fixo" ? (
                     <>
                       <p className="text-xs text-muted-foreground">
@@ -903,6 +942,7 @@ export default function AdminCupons() {
               <Label>Usos por Usuário</Label>
               <Input
                 type="number"
+                disabled={form.validade_apos_ultima_compra_dias != null}
                 value={form.usos_por_usuario || ""}
                 onChange={(e) =>
                   setForm({
@@ -925,9 +965,39 @@ export default function AdminCupons() {
                 }
               />
             </div>
+            <div>
+              <Label>Campanha UTM vinculada (utm_campaign)</Label>
+              <Input
+                placeholder="ex: promo_sexta"
+                value={(form as any).utm_campaign || ""}
+                onChange={(e) =>
+                  setForm({ ...form, utm_campaign: e.target.value.trim() || null } as any)
+                }
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Quem entrar pelo link com <code>?utm_campaign=</code> igual a este valor recebe o cupom automaticamente.
+                Também funciona o link direto <code>?cupom={form.nome || "CODIGO"}</code>.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Switch id="relative-coupon" checked={form.validade_apos_ultima_compra_dias != null}
+                  onCheckedChange={(checked) => setForm({ ...form, validade_apos_ultima_compra_dias: checked ? 15 : null, ...(checked ? { usos_por_usuario: 1, primeira_compra_apenas: false } : {}) })} />
+                <Label htmlFor="relative-coupon">Validade após a última compra</Label>
+              </div>
+              {form.validade_apos_ultima_compra_dias != null && (
+                <div className="space-y-2">
+                  <Label htmlFor="relative-coupon-days">Dias após a última compra</Label>
+                  <Input id="relative-coupon-days" type="number" min={1} max={3650} step={1} value={form.validade_apos_ultima_compra_dias}
+                    onChange={(e) => setForm({ ...form, validade_apos_ultima_compra_dias: Number(e.target.value) })} />
+                  <p className="text-xs text-muted-foreground">Uso único definitivo por cliente. Uma nova compra renova o prazo apenas enquanto o cupom não tiver sido usado. O mínimo do pedido e as datas gerais também se aplicam.</p>
+                </div>
+              )}
+            </div>
             <div className="flex items-center space-x-2">
               <Switch
                 checked={form.primeira_compra_apenas || false}
+                disabled={form.validade_apos_ultima_compra_dias != null}
                 onCheckedChange={(checked) =>
                   setForm({ ...form, primeira_compra_apenas: checked })
                 }
@@ -1024,10 +1094,18 @@ export default function AdminCupons() {
                 </div>
               )}
 
+              {(c as any).utm_campaign && (
+                <p className="text-xs font-semibold text-primary bg-primary/10 rounded px-2 py-1 inline-block mr-1">
+                  🔗 Automático na campanha: {(c as any).utm_campaign}
+                </p>
+              )}
               {c.primeira_compra_apenas && (
                 <p className="text-xs font-semibold text-primary bg-primary/10 rounded px-2 py-1 inline-block">
                   ⭐ Válido apenas para primeira compra
                 </p>
+              )}
+              {c.validade_apos_ultima_compra_dias != null && (
+                <p className="text-xs font-semibold text-primary">{c.validade_apos_ultima_compra_dias} dias após a última compra · uso único definitivo</p>
               )}
               <p className="text-xs text-gray-500">
                 Validade: {format(new Date(c.data_inicio), "dd/MM/yyyy")} -{" "}

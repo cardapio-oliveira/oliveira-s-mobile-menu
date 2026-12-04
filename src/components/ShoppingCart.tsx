@@ -1,3 +1,5 @@
+import { getCartLineId } from "@/contexts/CartContext";
+import { itemMatchesRequirement, computeGiftCycles } from "@/utils/couponMatch";
 import React, { useState, useEffect } from "react";
 import { useCart } from "@/contexts/CartContext";
 import { X, Minus, Plus, ShoppingBag, Trash2, Tag, Gift, ArrowUp, Home } from "lucide-react";
@@ -28,6 +30,7 @@ import { showPromoRequirementsToast, dismissPromoRequirementsToast } from "@/uti
 import GiftOptionsPicker from "@/components/GiftOptionsPicker";
 import { getFirstPurchaseCouponBlockMessage, validateFirstPurchaseCoupon } from "@/services/couponEligibilityService";
 import { getOrderItemDisplayName } from "@/utils/orderItemDisplay";
+import CartSuggestions from "@/components/CartSuggestions";
 
 
 const ShoppingCart: React.FC = () => {
@@ -44,6 +47,7 @@ const ShoppingCart: React.FC = () => {
     setAppliedCoupon,
     setBrindeEscolhido,
     setBrindesEscolhidos,
+    couponMinimumShortfall,
 
     discountAmount,
     finalTotal,
@@ -234,6 +238,7 @@ const ShoppingCart: React.FC = () => {
         produtos_requeridos: cupomData.produtos_requeridos ?? null,
         produto_brinde: cupomData.produto_brinde ?? null,
         primeira_compra_apenas: cupomData.primeira_compra_apenas ?? false,
+        valor_minimo_pedido: Number(cupomData.valor_minimo_pedido) || 0,
       });
 
       const descricaoDesconto =
@@ -255,11 +260,7 @@ const ShoppingCart: React.FC = () => {
           reqs.some((req: any) => {
             const ehCategoria = req.tipo === "categoria";
             const total = elegiveis
-              .filter((i: any) =>
-                ehCategoria
-                  ? req.category_id && i.category === req.category_id
-                  : i.id === req.product_id
-              )
+              .filter((i: any) => itemMatchesRequirement(i, req))
               .reduce((s: number, i: any) => s + (i.quantity || 0), 0);
             return total >= req.quantidade;
           }));
@@ -506,7 +507,7 @@ const ShoppingCart: React.FC = () => {
                   {appliedCoupon.tipo === "compre_e_ganhe" &&
                     appliedCoupon.produto_brinde?.modo === "escolha" && (() => {
                       const requeridos = appliedCoupon.produtos_requeridos || [];
-                      const ciclos = requeridos.length ? 0 : 1;
+                      const ciclos = computeGiftCycles(cartItems, requeridos, appliedCoupon.produto_brinde?.concessao);
                       const totalAlvo =
                         (appliedCoupon.produto_brinde?.quantidade || 1) * Math.max(1, ciclos || 1);
                       const opcoes = appliedCoupon.produto_brinde?.opcoes || [];
@@ -574,7 +575,7 @@ const ShoppingCart: React.FC = () => {
                         <h3 className="font-medium">{getOrderItemDisplayName(item)}</h3>
                         {!isGift && (
                           <button
-                            onClick={() => removeFromCart(item.id)}
+                            onClick={() => removeFromCart(getCartLineId(item))}
                             className="text-gray-400 hover:text-red-500"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -685,14 +686,14 @@ const ShoppingCart: React.FC = () => {
                         ) : (
                           <>
                             <button
-                              onClick={() => decreaseQuantity(item.id)}
+                              onClick={() => decreaseQuantity(getCartLineId(item))}
                               className="counter-btn"
                             >
                               <Minus className="h-4 w-4" />
                             </button>
                             <span className="mx-2 w-8 text-center">{item.quantity}</span>
                             <button
-                              onClick={() => increaseQuantity(item.id)}
+                              onClick={() => increaseQuantity(getCartLineId(item))}
                               className="counter-btn"
                             >
                               <Plus className="h-4 w-4" />
@@ -708,6 +709,8 @@ const ShoppingCart: React.FC = () => {
                 );
               })}
             </div>
+            <CartSuggestions />
+
             
             {/* Seção de Cupom */}
             <div className="border-t pt-4 space-y-3">
@@ -753,25 +756,17 @@ const ShoppingCart: React.FC = () => {
                         : `🎁 Brinde: ${appliedCoupon.produto_brinde?.quantidade || 1}x ${appliedCoupon.produto_brinde?.product_name || ""}`
                       : `Desconto de ${appliedCoupon.tipo === "percentual" ? `${appliedCoupon.valor}%` : formatCurrency(appliedCoupon.valor)}`}
                   </p>
+                  {couponMinimumShortfall > 0 && (
+                    <div className="rounded border border-yellow-400 bg-yellow-100 p-2 text-xs text-yellow-900">
+                      ⏸️ Cupom pausado: faltam <strong>{formatCurrency(couponMinimumShortfall)}</strong> para o pedido mínimo de {formatCurrency(Number(appliedCoupon.valor_minimo_pedido) || 0)}. Adicione mais itens para reativar o desconto.
+                    </div>
+                  )}
 
                   {appliedCoupon.tipo === "compre_e_ganhe" &&
                     appliedCoupon.produto_brinde?.modo === "escolha" && (() => {
                       const requeridos = appliedCoupon.produtos_requeridos || [];
                       const elegiveis = cartItems.filter((item: any) => !String(item.id).startsWith("gift-"));
-                      const ciclos = requeridos.length
-                        ? Math.min(
-                            ...requeridos.map((req: any) => {
-                              const totalNoCarrinho = elegiveis
-                                .filter((item: any) =>
-                                  req.tipo === "categoria"
-                                    ? req.category_id && item.category === req.category_id
-                                    : item.id === req.product_id
-                                )
-                                .reduce((sum: number, item: any) => sum + (item.quantity || 0), 0);
-                              return Math.floor(totalNoCarrinho / Math.max(1, req.quantidade || 1));
-                            })
-                          )
-                        : 1;
+                      const ciclos = computeGiftCycles(cartItems, requeridos, appliedCoupon.produto_brinde?.concessao);
                       const totalAlvo = (appliedCoupon.produto_brinde?.quantidade || 1) * Math.max(0, ciclos);
                       const opcoes = appliedCoupon.produto_brinde?.opcoes || [];
                       const escolhas = appliedCoupon.brindes_escolhidos || [];

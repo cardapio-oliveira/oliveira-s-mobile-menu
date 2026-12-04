@@ -9,6 +9,8 @@ type Row = {
   visible: boolean;
   show_in_category_nav?: boolean;
   columns_mobile?: number | null;
+  paused?: boolean;
+  size_template_id?: string | null;
 };
 
 const fromRow = (r: Row): Category => ({
@@ -19,6 +21,8 @@ const fromRow = (r: Row): Category => ({
   visible: r.visible ?? true,
   showInCategoryNav: r.show_in_category_nav ?? true,
   columnsMobile: r.columns_mobile ?? null,
+  paused: r.paused ?? false,
+  sizeTemplateId: r.size_template_id ?? null,
 });
 
 const toRow = (c: Category) => ({
@@ -29,6 +33,8 @@ const toRow = (c: Category) => ({
   visible: c.visible ?? true,
   show_in_category_nav: c.showInCategoryNav ?? true,
   columns_mobile: c.columnsMobile ?? null,
+  paused: c.paused ?? false,
+  size_template_id: c.sizeTemplateId ?? null,
 });
 
 const ensurePopularCategory = async (): Promise<void> => {
@@ -71,7 +77,7 @@ export const getAllCategories = async (): Promise<Category[]> => {
       await ensurePopularCategory();
       const { data, error } = await supabase
         .from("categories")
-        .select("id, name, order, is_popular_category, visible, show_in_category_nav, columns_mobile")
+        .select("id, name, order, is_popular_category, visible, show_in_category_nav, columns_mobile, paused, size_template_id")
         .order("order", { ascending: true });
       if (error) throw error;
       const cats = (data as Row[]).map(fromRow);

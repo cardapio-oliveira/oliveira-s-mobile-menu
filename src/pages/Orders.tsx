@@ -172,7 +172,7 @@ const Orders = () => {
                   <CardHeader className="bg-gray-50 py-4">
                     <div className="flex justify-between items-center">
                       <div>
-                        <p className="text-sm text-gray-500">Pedido #{order.id.substring(0, 8)}</p>
+                        <p className="text-sm text-gray-500">Pedido #{order.id.substring(0, 6)}</p>
                         <h3 className="font-semibold">{order.customerName}</h3>
                       </div>
                       <Button onClick={() => handleViewOrder(order)} variant="outline" size="sm">

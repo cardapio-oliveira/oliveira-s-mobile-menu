@@ -503,7 +503,7 @@ const ProfileDrawer: React.FC<ProfileDrawerProps> = ({ open, onOpenChange, onRew
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground mb-1">
-                      ID: <span className="font-mono font-semibold text-foreground">{order.id.substring(0, 6)}</span>
+                      Pedido <span className="font-mono font-semibold text-foreground">#{order.id.substring(0, 6)}</span>
                     </p>
                     <p className="text-sm text-foreground mb-2 line-clamp-2">
                       {summarizeItems(order)}

@@ -1,4 +1,6 @@
+import { itemMatchesRequirement, computeGiftCycles } from "@/utils/couponMatch";
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { CartItem, MenuItem, SelectedVariationGroup, PizzaBorder, PizzaSize } from "@/types/menu";
 import { toast } from "@/components/ui/use-toast";
 import { getAllVariations } from "@/services/variationService";
@@ -17,12 +19,14 @@ interface ProdutoRef {
   product_name: string;
   // Quando tipo === "categoria", category_id/name identificam a categoria exigida
   category_id?: string;
+  category_ids?: string[];
   category_name?: string;
   quantidade: number;
   // Apenas para produto_brinde: modo "escolha" permite oferecer várias opções
   // ao cliente, que escolhe uma delas como brinde.
   modo?: "fixo" | "escolha";
   opcoes?: { product_id: string; product_name: string }[];
+  concessao?: "por_pedido" | "acumulativo";
 }
 
 interface AppliedCoupon {
@@ -38,6 +42,9 @@ interface AppliedCoupon {
   produtos_requeridos?: ProdutoRef[] | null;
   produto_brinde?: ProdutoRef | null;
   primeira_compra_apenas?: boolean | null;
+  validade_apos_ultima_compra_dias?: number | null;
+  validade_cliente_ate?: string | null;
+  valor_minimo_pedido?: number | null;
   // Escolha do cliente quando produto_brinde.modo === "escolha" (legado — uma única escolha)
   brinde_escolhido?: { product_id: string; product_name: string } | null;
   // Escolha do cliente quando produto_brinde.modo === "escolha" e quantidade > 1:
@@ -69,12 +76,31 @@ interface CartContextType {
   discountAmount: number;
   finalTotal: number;
   isCouponRequirementsMet: () => boolean;
+  /** Quanto falta (R$) para atingir o pedido mínimo do cupom; 0 quando atendido. */
+  couponMinimumShortfall: number;
 }
 
 
-const CartContext = createContext<CartContextType | undefined>(undefined);
+// Reutiliza o mesmo contexto entre recarregamentos da prévia para não "perder" o provedor.
+const cartGlobal = globalThis as unknown as { __cartContext?: React.Context<CartContextType | undefined> };
+const CartContext = (cartGlobal.__cartContext ??= createContext<CartContextType | undefined>(undefined));
 
 const CART_STORAGE_KEY = "cart_items_backup";
+
+/** Chave única da linha do carrinho: meio a meio nunca se confunde com o sabor inteiro. */
+export const getCartLineId = (item: Pick<CartItem, "id" | "isHalfPizza" | "combination" | "selectedSize"> & { cartLineId?: string }): string => {
+  if (item.cartLineId) return item.cartLineId;
+  if (item.isHalfPizza && item.combination) {
+    const sizeId = item.combination.size?.id ?? item.selectedSize?.id ?? item.combination.tamanho ?? "";
+    return `half_${item.combination.sabor1.id}_${item.combination.sabor2.id}_${sizeId}`;
+  }
+  return item.id;
+};
+
+const sameCombination = (a?: CartItem["combination"], b?: CartItem["combination"]) =>
+  (a?.sabor1?.id ?? "") === (b?.sabor1?.id ?? "") &&
+  (a?.sabor2?.id ?? "") === (b?.sabor2?.id ?? "") &&
+  (a?.size?.id ?? a?.tamanho ?? "") === (b?.size?.id ?? b?.tamanho ?? "");
 const COUPON_STORAGE_KEY = "cart_applied_coupon";
 
 const saveCartToStorage = (items: CartItem[]) => {
@@ -88,6 +114,7 @@ const saveCartToStorage = (items: CartItem[]) => {
       isHalfPizza: item.isHalfPizza,
       combination: item.combination,
       itemObservation: item.itemObservation,
+      upsellDiscount: item.upsellDiscount,
     }));
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(minimal));
   } catch (e) {
@@ -193,7 +220,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           restoredItems.push({
             ...fresh,
-            price: restoredSize ? restoredSize.price : fresh.price,
+            price: Math.max(0, (restoredSize ? restoredSize.price : fresh.price) - (Number(saved.upsellDiscount) || 0)),
+            upsellDiscount: saved.upsellDiscount,
             priceFrom: restoredSize ? false : fresh.priceFrom,
             quantity: saved.quantity,
             selectedVariations: saved.selectedVariations,
@@ -297,7 +325,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Calcular desconto e total final
     let discount = 0;
-    if (appliedCoupon) {
+    const minimo = Number(appliedCoupon?.valor_minimo_pedido) || 0;
+    const abaixoMinimo = minimo > 0 && total + 0.005 < minimo;
+    if (appliedCoupon && !abaixoMinimo) {
       if (appliedCoupon.tipo === "percentual") {
         discount = total * (appliedCoupon.valor / 100);
       } else if (appliedCoupon.tipo === "fixo") {
@@ -322,11 +352,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return requeridos.some((req) => {
       const ehCategoria = req.tipo === "categoria";
       const totalNoCarrinho = elegiveis
-        .filter((i) =>
-          ehCategoria
-            ? req.category_id && i.category === req.category_id
-            : i.id === req.product_id
-        )
+        .filter((i: any) => itemMatchesRequirement(i, req))
         .reduce((sum, i) => sum + (i.quantity || 0), 0);
       return totalNoCarrinho >= req.quantidade;
     });
@@ -347,11 +373,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!req.quantidade || req.quantidade <= 0) continue;
       const ehCategoria = req.tipo === "categoria";
       const totalNoCarrinho = elegiveis
-        .filter((i) =>
-          ehCategoria
-            ? req.category_id && i.category === req.category_id
-            : i.id === req.product_id
-        )
+        .filter((i: any) => itemMatchesRequirement(i, req))
         .reduce((sum, i) => sum + (i.quantity || 0), 0);
       const ciclos = Math.floor(totalNoCarrinho / req.quantidade);
       // Regra "qualquer um da lista": usa o requisito que rende mais ciclos
@@ -401,7 +423,12 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     coupon: AppliedCoupon,
     items: CartItem[]
   ): CartItem[] => {
-    const ciclos = computeGiftMultiplier(items, coupon.produtos_requeridos || []);
+    const minimo = Number(coupon.valor_minimo_pedido) || 0;
+    if (minimo > 0) {
+      const sub = items.filter((i) => !isGiftItem(i)).reduce((s, i) => s + (Number(i.price) || 0) * (i.quantity || 0), 0);
+      if (sub + 0.005 < minimo) return [];
+    }
+    const ciclos = computeGiftCycles(items, coupon.produtos_requeridos || [], coupon.produto_brinde?.concessao);
     if (ciclos <= 0) return [];
     const quantidadePorCiclo = coupon.produto_brinde?.quantidade || 1;
     const totalDisponivel = quantidadePorCiclo * ciclos;
@@ -543,23 +570,38 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const enrichedVariations = enrichSelectedVariations(selectedVariations);
     const itemId = item.id;
 
+    try {
+      const raw = sessionStorage.getItem("upsell_return_item");
+      if (raw) {
+        let flag: { id: string; desconto?: number };
+        try { flag = JSON.parse(raw); } catch { flag = { id: raw }; }
+        if (flag?.id && String(itemId).startsWith(flag.id)) {
+          sessionStorage.removeItem("upsell_return_item");
+          const d = Math.max(0, Number(flag.desconto) || 0);
+          if (d > 0) {
+            (item as any).upsellDiscount = d;
+            item.price = Math.max(0, Math.round(((item.price || 0) - d) * 100) / 100);
+          }
+          setTimeout(() => setIsCartOpen(true), 300);
+        }
+      }
+    } catch { /* ignore */ }
+
+    const isSameLine = (i: CartItem) =>
+      i.id === itemId &&
+      !!i.isHalfPizza === !!item.isHalfPizza &&
+      (!item.isHalfPizza || sameCombination(i.combination, item.combination)) &&
+      JSON.stringify(i.selectedVariations) === JSON.stringify(enrichedVariations) &&
+      i.selectedBorder?.id === selectedBorder?.id &&
+      i.selectedSize?.id === selectedSize?.id &&
+      (i.itemObservation ?? "") === (itemObservation ?? "");
+
     setCartItems(prevItems => {
-      const existingItem = prevItems.find(
-        i =>
-          i.id === itemId &&
-          JSON.stringify(i.selectedVariations) === JSON.stringify(enrichedVariations) &&
-          i.selectedBorder?.id === selectedBorder?.id &&
-          i.selectedSize?.id === selectedSize?.id &&
-          (i.itemObservation ?? "") === (itemObservation ?? "")
-      );
+      const existingItem = prevItems.find(i => isSameLine(i));
 
       if (existingItem) {
         return prevItems.map(i =>
-          i.id === itemId &&
-          JSON.stringify(i.selectedVariations) === JSON.stringify(enrichedVariations) &&
-          i.selectedBorder?.id === selectedBorder?.id &&
-          i.selectedSize?.id === selectedSize?.id &&
-          (i.itemObservation ?? "") === (itemObservation ?? "")
+          isSameLine(i)
             ? { ...i, quantity: i.quantity + quantityToAdd }
             : i
         );
@@ -625,7 +667,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const addToCart = (item: MenuItem) => addItem(item);
 
   const removeFromCart = (id: string) => {
-    const removedItem = cartItems.find(item => item.id === id);
+    const removedItem = cartItems.find(item => getCartLineId(item) === id);
     if (removedItem && isGiftItem(removedItem)) {
       toast({
         title: "Brinde",
@@ -643,7 +685,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         category: removedItem.category,
       });
     }
-    setCartItems(prevItems => prevItems.filter(item => item.id !== id));
+    setCartItems(prevItems => prevItems.filter(item => getCartLineId(item) !== id));
   };
 
   const buildTrackingData = (item: CartItem, newQuantity: number) => ({
@@ -663,7 +705,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const increaseQuantity = (id: string) => {
-    const item = cartItems.find(i => i.id === id);
+    const item = cartItems.find(i => getCartLineId(i) === id);
     if (item && isGiftItem(item)) {
       toast({
         title: "Brinde",
@@ -677,13 +719,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setCartItems(prevItems =>
       prevItems.map(item =>
-        item.id === id ? { ...item, quantity: item.quantity + 1 } : item
+        getCartLineId(item) === id ? { ...item, quantity: item.quantity + 1 } : item
       )
     );
   };
 
   const decreaseQuantity = (id: string) => {
-    const item = cartItems.find(i => i.id === id);
+    const item = cartItems.find(i => getCartLineId(i) === id);
     if (item && isGiftItem(item)) {
       toast({
         title: "Brinde",
@@ -696,13 +738,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       trackUpdateCartQuantity(buildTrackingData(item, item.quantity - 1));
     }
     setCartItems(prevItems => {
-      const item = prevItems.find(i => i.id === id);
+      const item = prevItems.find(i => getCartLineId(i) === id);
       if (!item) return prevItems;
       if (item.quantity <= 1) {
-        return prevItems.filter(i => i.id !== id);
+        return prevItems.filter(i => getCartLineId(i) !== id);
       }
       return prevItems.map(i =>
-        i.id === id ? { ...i, quantity: i.quantity - 1 } : i
+        getCartLineId(i) === id ? { ...i, quantity: i.quantity - 1 } : i
       );
     });
   };
@@ -723,6 +765,29 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAppliedCoupon(null);
     dismissPromoRequirementsToast();
   };
+
+  const couponMinimo = Number(appliedCoupon?.valor_minimo_pedido) || 0;
+  const couponMinimumShortfall =
+    appliedCoupon && couponMinimo > 0 && cartTotal + 0.005 < couponMinimo
+      ? Number((couponMinimo - cartTotal).toFixed(2))
+      : 0;
+
+  // Cupons salvos antes deste campo existir: busca o valor mínimo uma vez
+  useEffect(() => {
+    if (!appliedCoupon || appliedCoupon.valor_minimo_pedido !== undefined) return;
+    let cancel = false;
+    supabase
+      .from("cupons" as any)
+      .select("valor_minimo_pedido")
+      .eq("id", appliedCoupon.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancel) return;
+        const v = Number((data as any)?.valor_minimo_pedido) || 0;
+        setAppliedCoupon((prev) => (prev && prev.id === appliedCoupon.id ? { ...prev, valor_minimo_pedido: v } : prev));
+      });
+    return () => { cancel = true; };
+  }, [appliedCoupon?.id, appliedCoupon?.valor_minimo_pedido]);
 
   const isCouponRequirementsMet = () => {
     if (!appliedCoupon || appliedCoupon.tipo !== "compre_e_ganhe") return true;
@@ -752,6 +817,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         discountAmount,
         finalTotal,
         isCouponRequirementsMet,
+        couponMinimumShortfall,
       }}
     >
       {children}

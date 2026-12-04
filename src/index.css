@@ -37,6 +37,7 @@
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 60 9.1% 97.8%;
+    --store-open: 142 71% 35%;
 
     --border: 20 5.9% 90%;
     --input: 20 5.9% 90%;
@@ -67,6 +68,10 @@
   #root {
     min-height: 100vh;
   }
+}
+
+.store-open-dot {
+  background-color: hsl(var(--store-open));
 }
 
 /* Mobile-specific fixes */
@@ -201,6 +206,28 @@
   --input: 220 15% 22%;
   --ring: 16 100% 50%;
   color-scheme: dark;
+}
+
+/* Light admin variant (slate neutrals) */
+.marketing-metrics-theme.mm-light {
+  --background: 210 20% 98%;
+  --foreground: 222 47% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 222 47% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222 47% 11%;
+  --primary: 16 100% 50%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 210 40% 96%;
+  --secondary-foreground: 222 47% 11%;
+  --muted: 210 40% 94%;
+  --muted-foreground: 215 16% 42%;
+  --accent: 210 40% 94%;
+  --accent-foreground: 222 47% 11%;
+  --border: 214 32% 89%;
+  --input: 214 32% 89%;
+  --ring: 16 100% 50%;
+  color-scheme: light;
 }
 
 .marketing-metrics-theme .recharts-cartesian-grid-horizontal line,

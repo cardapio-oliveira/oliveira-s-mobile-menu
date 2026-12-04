@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { CategoryForm } from "./categories/CategoryForm";
 import { CategoryList } from "./categories/CategoryList";
+import { SizeTemplatesCard } from "./categories/SizeTemplatesCard";
 
 interface CategoriesTabProps {
   categories: Category[];
@@ -33,11 +34,14 @@ export const CategoriesTab = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <CategoryForm 
-          editingCategory={editingCategory} 
-          setEditingCategory={setEditingCategory}
-          onDataChange={onDataChange}
-        />
+        <div className="space-y-6">
+          <CategoryForm 
+            editingCategory={editingCategory} 
+            setEditingCategory={setEditingCategory}
+            onDataChange={onDataChange}
+          />
+          <SizeTemplatesCard onChange={onDataChange} />
+        </div>
         
         <div className="md:col-span-2">
           <CategoryList 

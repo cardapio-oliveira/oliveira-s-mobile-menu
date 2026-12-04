@@ -1,11 +1,14 @@
+import { getDeviceInfo } from '@/utils/deviceInfo';
 import { shouldTrackAnalytics } from '@/utils/analyticsOptOut';
 import { supabase } from '@/integrations/supabase/client';
 import { getSessionId, getVisitorId } from '@/utils/sessionId';
 import { getUtmParams } from '@/utils/utmCapture';
 import { getVisitorCity } from '@/utils/visitorLocation';
+import { getReferrer, getChannel } from '@/utils/referrerCapture';
 import { format, subDays, differenceInCalendarDays } from 'date-fns';
 import { cachedFetch } from './queryCache';
 import { getCategoryMaps } from '@/utils/orderItemCategories';
+import { loadAbandonedCartSummary, loadAbandonedCartEvents, listAbandonedCarts, type AbandonedCartEntry } from './abandonedCartAggregation';
 
 /**
  * Marco temporal: o painel de inteligência ignora eventos anteriores a esta data,
@@ -59,6 +62,7 @@ interface ProductEventPayload {
 /** Item individual dentro do array JSONB `items` de um evento de carrinho. */
 export interface CartEventItem {
   product_id: string;
+  order_id?: string;
   product_name: string;
   price: number;
   quantity: number;
@@ -104,6 +108,9 @@ export const trackProductEvent = (payload: ProductEventPayload) => {
       utm_content: utms.utm_content ?? null,
       utm_term: utms.utm_term ?? null,
       cidade: getVisitorCity(),
+      referrer: getReferrer(),
+      channel: getChannel(),
+      ...getDeviceInfo(),
     })
     .then(({ error }) => {
       if (error) console.error('Error tracking product event:', error);
@@ -130,6 +137,7 @@ export const trackCartEvent = (
 
   const itemsPayload = items.map((i) => ({
     product_id: i.product_id,
+    ...(i.order_id ? { order_id: i.order_id } : {}),
     product_name: i.product_name,
     price: Number(i.price ?? 0),
     quantity: Number(i.quantity ?? 1),
@@ -157,6 +165,9 @@ export const trackCartEvent = (
       utm_content: utms.utm_content ?? null,
       utm_term: utms.utm_term ?? null,
       cidade: getVisitorCity(),
+      referrer: getReferrer(),
+      channel: getChannel(),
+      ...getDeviceInfo(),
     })
     .then(({ error }) => {
       if (error) console.error('Error tracking cart event:', error);
@@ -952,32 +963,8 @@ export const getAbandonedTicketBreakdown = async (
     ? validPedidos.reduce((sum: number, p: any) => sum + Number(p.valor_total), 0) / validPedidos.length
     : 0;
 
-  // Abandoned ticket: somar price*qty por sessão de abandoned_cart
-  const { data: abandoned } = await supabase
-    .from('product_events' as any)
-    .select('session_id, price, quantity, items')
-    .eq('event_type', 'abandoned_cart')
-    .gte('created_at', startIso)
-    .lte('created_at', endIso);
-
-  const sessionTotals = new Map<string, number>();
-  (abandoned as any[] || []).forEach((row) => {
-    const sid = row.session_id;
-    if (!sid) return;
-    const v = eventTotalValue(row);
-
-
-    sessionTotals.set(sid, (sessionTotals.get(sid) || 0) + v);
-  });
-
-  const abandonedTotals = Array.from(sessionTotals.values()).filter(v => v > 0);
-  const avgAbandonedTicket = abandonedTotals.length
-    ? abandonedTotals.reduce((a, b) => a + b, 0) / abandonedTotals.length
-    : 0;
-  const abandonedCount = abandonedTotals.length;
-  const lostRevenue = avgAbandonedTicket * abandonedCount;
-
-  return { avgRealTicket, avgAbandonedTicket, abandonedCount, lostRevenue };
+  const summary = await fetchAbandonedCartSummary(startIso, endIso);
+  return { avgRealTicket, ...summary };
 };
 
 // ---- Compras efetivadas (etapa 5 do funil) ----
@@ -1299,7 +1286,81 @@ export const getFunnelOverview = async (
 
 // ---- Valor potencial perdido em carrinhos abandonados ----
 
-/** Soma price*quantity de todos os itens dos eventos abandoned_cart no período. */
+const abandonedCartPageFetcher = (
+  startIso: string,
+  endIso: string,
+  utmSource?: string | null,
+  utmCampaign?: string | null,
+) => async (kind: 'abandoned' | 'purchases', offset: number, limit: number) => {
+  let query = supabase
+    .from('product_events' as any)
+    .select('id, event_type, product_id, product_name, session_id, visitor_id, created_at, price, quantity, items')
+    .eq('event_type', kind === 'abandoned' ? 'abandoned_cart' : 'purchase')
+    .gte('created_at', startIso)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
+
+  if (kind === 'abandoned') {
+    query = query.lte('created_at', endIso);
+    if (utmSource) query = query.eq('utm_source', utmSource);
+    if (utmCampaign) query = query.eq('utm_campaign', utmCampaign);
+  }
+  // A later purchase may be outside the report period or have different UTMs.
+  const { data, error } = await query.range(offset, offset + limit - 1);
+  if (error) throw error;
+  return (data ?? []) as any[];
+};
+
+const fetchAbandonedCartSummary = (
+  startIso: string,
+  endIso: string,
+  utmSource?: string | null,
+  utmCampaign?: string | null,
+) => loadAbandonedCartSummary(abandonedCartPageFetcher(startIso, endIso, utmSource, utmCampaign));
+
+export interface AbandonedCartListEntry extends AbandonedCartEntry {
+  /** Known only when the same visitor has a purchase event with an exact order ID. */
+  customerName: string | null;
+  customerPhone: string | null;
+}
+
+export const getAbandonedCartList = async (startDate: string, endDate: string): Promise<AbandonedCartListEntry[]> => {
+  const { startIso, endIso } = rangeIso(startDate, endDate);
+  const { abandoned, purchases } = await loadAbandonedCartEvents(abandonedCartPageFetcher(startIso, endIso));
+  const entries = listAbandonedCarts(abandoned, purchases);
+
+  const visitorIds = [...new Set(entries.map(e => e.visitorId).filter(Boolean))] as string[];
+  const orderByVisitor = new Map<string, string>();
+  for (let i = 0; i < visitorIds.length; i += 200) {
+    const { data } = await supabase
+      .from('product_events' as any)
+      .select('visitor_id, items, created_at')
+      .eq('event_type', 'purchase')
+      .in('visitor_id', visitorIds.slice(i, i + 200))
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    for (const row of (data ?? []) as any[]) {
+      const orderId = Array.isArray(row.items) ? row.items.find((it: any) => it?.order_id)?.order_id : null;
+      if (orderId && row.visitor_id && !orderByVisitor.has(row.visitor_id)) orderByVisitor.set(row.visitor_id, orderId);
+    }
+  }
+  const orderIds = [...new Set(orderByVisitor.values())];
+  const customerByOrder = new Map<string, { name: string | null; phone: string | null }>();
+  for (let i = 0; i < orderIds.length; i += 200) {
+    const { data } = await supabase
+      .from('pedidos_sabor_delivery')
+      .select('id, nome_cliente, telefone_cliente')
+      .in('id', orderIds.slice(i, i + 200));
+    for (const o of data ?? []) customerByOrder.set(o.id, { name: o.nome_cliente, phone: o.telefone_cliente });
+  }
+  return entries.map(e => {
+    const orderId = e.visitorId ? orderByVisitor.get(e.visitorId) : undefined;
+    const c = orderId ? customerByOrder.get(orderId) : undefined;
+    return { ...e, customerName: c?.name ?? null, customerPhone: c?.phone ?? null };
+  });
+};
+
+/** Último carrinho por sessão, sem compras posteriores e sem multiplicar totais por quantidade. */
 export const getAbandonedCartLostValue = async (
   startDate: string,
   endDate: string,
@@ -1308,24 +1369,12 @@ export const getAbandonedCartLostValue = async (
 ): Promise<number> => {
   const { startIso, endIso } = rangeIso(startDate, endDate);
 
-  let query = supabase
-    .from('product_events' as any)
-    .select('price, quantity, items')
-    .eq('event_type', 'abandoned_cart')
-    .gte('created_at', startIso)
-    .lte('created_at', endIso);
-
-  if (utmSource) query = query.eq('utm_source', utmSource);
-  if (utmCampaign) query = query.eq('utm_campaign', utmCampaign);
-
-  const { data, error } = await query;
-  if (error) {
+  try {
+    return (await fetchAbandonedCartSummary(startIso, endIso, utmSource, utmCampaign)).lostRevenue;
+  } catch (error) {
     console.error('Error fetching abandoned cart lost value:', error);
     return 0;
   }
-
-  return ((data as any[]) || []).reduce((sum, row) => sum + eventTotalValue(row), 0);
-
 };
 
 /** Soma price*quantity dos itens de begin_checkout em sessões que NÃO concluíram a compra. */

@@ -1,171 +1,92 @@
-import React, { useState } from "react";
-import { useAuth } from "@/hooks/useAuth";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Mail, Lock, Eye, EyeOff } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useCart } from "@/contexts/CartContext";
-import { trackCheckoutLoginCompleted } from "@/utils/trackingEvents";
+import AuthBrandHeader from '@/components/auth/AuthBrandHeader';
+import { useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Info } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useCart } from '@/contexts/CartContext';
+import { trackCheckoutLoginCompleted } from '@/utils/trackingEvents';
+import EmailDomainShortcuts from '@/components/auth/EmailDomainShortcuts';
+import { WhatsappField, PasswordField } from '@/components/auth/WhatsappFields';
+import { signInWhatsapp, applyWhatsappSession, whatsappError } from '@/services/whatsappAuthService';
+
 const Login = () => {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const [emailMode, setEmailMode] = useState(params.get('mode') === 'email');
+  const [phone, setPhone] = useState((location.state as { phone?: string } | null)?.phone || '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
   const { cartItems } = useCart();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const redirectTo = searchParams.get("redirect");
+  const redirect = params.get('redirect');
+  const registerPath = redirect ? `/register?redirect=${encodeURIComponent(redirect)}` : '/register';
   const { toast } = useToast();
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setError("");
-      setLoading(true);
-      const result = await signIn(email, password);
-      const user = result.data.user;
-
-      // Consulta role na tabela user_roles do Supabase
-      let role: string = "user";
-      if (user) {
-        const { data: roleRow } = await supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .order("role", { ascending: true })
-          .limit(1)
-          .maybeSingle();
-        if (roleRow?.role) role = roleRow.role;
-      }
-
-      trackCheckoutLoginCompleted(cartItems, cartItems.reduce((s, i) => s + (i.price || 0) * (i.quantity || 1), 0));
-
-      toast({
-        title: "Login realizado com sucesso",
-        description: `Bem-vindo!`,
-      });
-
-      if (redirectTo) {
-        navigate(redirectTo);
-      } else if (role === "admin" || role === "super-admin") {
-        navigate("/admin-dashboard");
-      } else {
-        navigate("/");
-      }
-    } catch (error) {
-      console.error(error);
-      setError("Falha ao fazer login. Verifique seu email e senha.");
-    } finally {
-      setLoading(false);
-    }
+  const switchToEmail = (prefill = '') => { setEmailMode(true); setEmail(prefill); setError(''); setNotFound(false); };
+  const handlePhoneChange = (value: string) => {
+    if (value.includes('@')) { switchToEmail(value.trim()); return; }
+    setPhone(value);
   };
 
-const [showPassword, setShowPassword] = useState(false); // 👈 estado para exibir ou não a senha
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(''); setNotFound(false); setLoading(true);
+    try {
+      let user;
+      if (emailMode) {
+        user = (await signIn(email.trim(), password)).data.user;
+      } else {
+        const result = await signInWhatsapp(phone, password);
+        if (result.status !== 'ok') {
+          setNotFound(result.status === 'not_found');
+          setError(whatsappError(result.status));
+          return;
+        }
+        user = await applyWhatsappSession(result);
+      }
+      if (!user) throw new Error('Não foi possível confirmar sua entrada.');
+      const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', user.id);
+      const isAdmin = roles?.some(row => row.role === 'admin' || row.role === 'super-admin');
+      trackCheckoutLoginCompleted(cartItems, cartItems.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0));
+      if (!emailMode) toast({ title: 'Login realizado com sucesso', description: 'Bem-vindo!' });
+      navigate(redirect?.startsWith('/') && !redirect.startsWith('//') ? redirect : isAdmin ? '/admin-dashboard' : '/');
+    } catch {
+      setError(emailMode ? 'Não foi possível entrar. Confira seu e-mail e senha.' : 'Não foi possível entrar. Confira seu WhatsApp e senha e tente novamente.');
+    } finally { setLoading(false); }
+  };
 
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 p-4">
-      <div className="w-full max-w-md space-y-8 bg-white p-8 rounded-lg shadow-md">
-        <div className="text-center space-y-3">
-          <h2 className="text-3xl font-extrabold text-gray-900">Entrar</h2>
-          <div className="inline-flex items-center gap-2 rounded-full bg-green-50 px-4 py-2 border border-green-200">
-            <span className="text-sm text-gray-700">É novo por aqui?</span>
-            <Link
-              to={redirectTo ? `/register?redirect=${encodeURIComponent(redirectTo)}` : "/register"}
-              className="text-sm font-bold text-green-600 hover:text-green-700"
-            >
-              Criar
-            </Link>
-          </div>
-        </div>
-
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-medium text-gray-700"
-              >
-                Email
-              </label>
-              <div className="mt-1 relative">
-                <Mail className="absolute top-3 left-3 text-gray-400 h-5 w-5" />
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                  className="pl-10"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="seu@email.com"
-                />
-              </div>
-            </div>
-
-<div>
-  <label
-    htmlFor="password"
-    className="block text-sm font-medium text-gray-700"
-  >
-    Senha
-  </label>
-  <div className="mt-1 relative">
-    <Lock className="absolute top-3 left-3 text-gray-400 h-5 w-5" />
-    <Input
-      id="password"
-      name="password"
-      type={showPassword ? "text" : "password"} // 👈 alterna tipo
-      autoComplete="current-password"
-      required
-      className="pl-10 pr-10" // 👈 espaço extra à direita para o botão
-      value={password}
-      onChange={(e) => setPassword(e.target.value)}
-      placeholder="••••••••"
-    />
-    <button
-      type="button"
-      className="absolute top-2.5 right-3 text-gray-400 hover:text-gray-600"
-      onClick={() => setShowPassword(!showPassword)}
-    >
-      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-    </button>
-  </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <div className="text-sm">
-              <Link
-                to="/forgot-password"
-                className="font-medium text-brand hover:text-brand-600"
-              >
-                Esqueceu sua senha?
-              </Link>
-            </div>
-          </div>
-
-          <Button
-            type="submit"
-            className="w-full bg-brand hover:bg-brand-600"
-            disabled={loading}
-          >
-            {loading ? "Entrando..." : "Entrar"}
-          </Button>
-        </form>
+  return <div className="min-h-screen flex flex-col items-center justify-center bg-muted p-4">
+    <div className="w-full max-w-md space-y-5 bg-card text-card-foreground p-6 rounded-lg shadow-md">
+<AuthBrandHeader />      <div className="border-2 rounded-lg border-primary bg-primary/10 p-3 text-center space-y-2">
+        <h2 className="text-lg font-extrabold">Primeira vez pedindo por aqui?</h2>
+        <Button asChild size="lg" className="w-full h-11 font-bold"><Link to={registerPath}>Criar meu cadastro agora</Link></Button>
       </div>
+      <div className="flex items-center gap-3 text-sm text-muted-foreground"><span className="h-px flex-1 bg-border" /><span>ou entre com sua conta</span><span className="h-px flex-1 bg-border" /></div>
+      {!emailMode && <Alert className="border-primary/40 bg-primary/5 px-3 py-2 [&>svg]:left-3 [&>svg]:top-2.5 [&>svg~*]:pl-5"><Info className="h-3 w-3" /><AlertDescription className="space-y-0.5 text-[10px] leading-snug">
+        <p><strong>Novidade para facilitar seus pedidos:</strong> agora o acesso é feito com seu número de <strong>WhatsApp</strong> e a mesma senha que você já usava com o e-mail.</p>
+        <button type="button" className="font-medium text-primary underline" onClick={() => switchToEmail()}>Ainda prefere usar e-mail? Toque aqui</button>
+      </AlertDescription></Alert>}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {notFound && <Button asChild variant="outline" className="w-full"><Link to={registerPath} state={{ phone }}>Criar conta com este WhatsApp</Link></Button>}
+      {notFound && <Button type="button" variant="ghost" className="w-full" onClick={() => switchToEmail()}>Já tinha conta com e-mail? Entrar com e-mail</Button>}
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        {emailMode ? <div className="space-y-1.5"><Label htmlFor="email">E-mail</Label><Input id="email" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="seu@email.com" /><EmailDomainShortcuts value={email} onChange={setEmail} /></div> : <WhatsappField value={phone} onChange={handlePhoneChange} />}
+        <PasswordField value={password} onChange={setPassword} />
+        <Link to={emailMode ? '/forgot-password?mode=email' : '/forgot-password'} className="block text-sm font-medium text-primary underline">Esqueceu sua senha?</Link>
+        <Button type="submit" className="w-full" disabled={loading}>{loading ? 'Entrando...' : 'Entrar'}</Button>
+      </form>
+      <Button type="button" variant="link" className="w-full" disabled={loading} onClick={() => { setEmailMode(v => !v); setError(''); setNotFound(false); setPassword(''); }}>{emailMode ? 'Entrar com WhatsApp' : 'Entrar com e-mail'}</Button>
     </div>
-  );
+  </div>;
 };
-
 export default Login;

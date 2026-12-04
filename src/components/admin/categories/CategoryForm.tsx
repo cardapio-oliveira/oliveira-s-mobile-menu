@@ -8,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { Save } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { getSizeTemplates } from "@/services/sizeTemplateService";
 import { saveCategory, updateCategory, getHighestCategoryOrder } from "@/services/categoryService";
 
 interface CategoryFormProps {
@@ -32,11 +34,14 @@ export const CategoryForm = ({
   const [newCategory, setNewCategory] = useState<string>(editingCategory?.name || "");
   const [columnsMobile, setColumnsMobile] = useState<ColumnsValue>(toColumnsValue(editingCategory));
   const [showInNav, setShowInNav] = useState<boolean>(editingCategory?.showInCategoryNav !== false);
+  const [templateId, setTemplateId] = useState<string>(editingCategory?.sizeTemplateId || "none");
+  const { data: templates = [] } = useQuery({ queryKey: ["size-templates"], queryFn: getSizeTemplates });
 
   React.useEffect(() => {
     setNewCategory(editingCategory?.name || "");
     setColumnsMobile(toColumnsValue(editingCategory));
     setShowInNav(editingCategory?.showInCategoryNav !== false);
+    setTemplateId(editingCategory?.sizeTemplateId || "none");
   }, [editingCategory]);
 
   const handleSaveCategory = async () => {
@@ -52,6 +57,8 @@ export const CategoryForm = ({
     const columnsMobileValue: number | null =
       columnsMobile === "default" ? null : Number(columnsMobile);
 
+    const sizeTemplateId = templateId === "none" ? null : templateId;
+
     try {
       if (editingCategory) {
         const updatedCategory: Category = {
@@ -59,6 +66,7 @@ export const CategoryForm = ({
           name: newCategory,
           columnsMobile: columnsMobileValue,
           showInCategoryNav: showInNav,
+          sizeTemplateId,
         };
         await updateCategory(updatedCategory);
       } else {
@@ -69,6 +77,7 @@ export const CategoryForm = ({
           order: highestOrder + 1,
           columnsMobile: columnsMobileValue,
           showInCategoryNav: showInNav,
+          sizeTemplateId,
         };
         await saveCategory(newCat);
       }
@@ -76,6 +85,7 @@ export const CategoryForm = ({
       setNewCategory("");
       setColumnsMobile("default");
       setShowInNav(true);
+      setTemplateId("none");
       setEditingCategory(null);
       toast({
         title: "Sucesso",
@@ -126,6 +136,25 @@ export const CategoryForm = ({
               Sobrescreve a configuração global apenas para esta categoria.
             </p>
           </div>
+          <div>
+            <Label htmlFor="category-size-template">Conjunto de tamanhos</Label>
+            <Select value={templateId} onValueChange={setTemplateId}>
+              <SelectTrigger id="category-size-template">
+                <SelectValue placeholder="Nenhum" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nenhum (tamanhos livres por item)</SelectItem>
+                {templates.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    {t.name} ({t.sizes.map((s) => s.name).join(", ")})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground mt-1">
+              Os itens desta categoria usarão estes nomes de tamanho; basta preencher preço e custo.
+            </p>
+          </div>
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
               <Label htmlFor="show-in-nav" className="cursor-pointer">Exibir no menu de categorias</Label>
@@ -146,6 +175,7 @@ export const CategoryForm = ({
                 setNewCategory("");
                 setColumnsMobile("default");
                 setShowInNav(true);
+                setTemplateId("none");
               }}>
                 Cancelar
               </Button>

@@ -624,7 +624,7 @@ export const trackPurchase = (params: {
     );
 
     if (billableItems.length > 0) {
-      trackCartEvent('purchase', toCartEventItems(billableItems));
+      trackCartEvent('purchase', toCartEventItems(billableItems).map(item => ({ ...item, order_id: orderId })), total);
     }
 
 

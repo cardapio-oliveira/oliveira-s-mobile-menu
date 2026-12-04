@@ -72,7 +72,7 @@ export const useAdminOrderWatcher = () => {
 
           toast({
             title: "Novo pedido recebido!",
-            description: `Cliente: ${row.nome_cliente ?? ""}`,
+            description: `Pedido #${String(row.codigo_curto ?? row.id ?? "").slice(0, 6)} · Cliente: ${row.nome_cliente ?? ""}`,
           });
 
           if (s.autoPrint) {

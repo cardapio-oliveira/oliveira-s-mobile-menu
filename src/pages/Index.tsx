@@ -1,3 +1,5 @@
+import { findCategoryByParam } from "@/utils/categorySlug";
+import MenuItemCard from "@/components/MenuItemCard";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { getAllMenuItems } from "@/services/menuItemService";
 import { getAllCategories } from "@/services/categoryService";
@@ -46,6 +48,18 @@ const Index = () => {
   const { firstHalf, cancelHalfPizza } = useHalfPizza();
   const itemRefs = useRef<Record<string, { triggerClick: (targetSubItemId?: string) => void } | null>>({});
   const deepLinkHandled = useRef(false);
+  const [hiddenDeepLinkItem, setHiddenDeepLinkItem] = useState<any>(null);
+  const hiddenDeepLinkRef = useRef<{ triggerClick: (id?: string) => void } | null>(null);
+  useEffect(() => {
+    if (!hiddenDeepLinkItem) return;
+    const t = setTimeout(() => {
+      hiddenDeepLinkRef.current?.triggerClick();
+      searchParams.delete("item");
+      setSearchParams(searchParams, { replace: true });
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hiddenDeepLinkItem]);
   const menuVisitTracked = useRef(false);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
   const isProgrammaticScroll = useRef(false);
@@ -55,7 +69,16 @@ const Index = () => {
     const loadData = async () => {
       try {
         const [items, cats] = await Promise.all([getAllMenuItems(), getAllCategories()]);
-        setMenuItems(items.filter(item => item.available !== false || (item.stock !== null && item.stock <= 0)));
+        const pausedIds = new Set(cats.filter(c => c.paused).map(c => c.id));
+        setMenuItems(
+          items
+            .filter(item => item.available !== false || (item.stock !== null && item.stock <= 0))
+            .map(item => {
+              return pausedIds.has(item.category)
+                ? { ...item, available: false }
+                : item;
+            })
+        );
         const visibleCats = cats.filter(c => c.visible !== false);
         setCategories(visibleCats);
         if (visibleCats.length > 0) {
@@ -149,9 +172,9 @@ const Index = () => {
   }, [searchParams, setSearchParams]);
 
   const handleDeepLink = useCallback(() => {
-    if (deepLinkHandled.current) return;
     const itemId = searchParams.get("item");
-    if (!itemId || menuItems.length === 0) return;
+    if (!itemId) { deepLinkHandled.current = false; return; }
+    if (deepLinkHandled.current || menuItems.length === 0) return;
     const matchedItem = menuItems.find(i => i.id === itemId);
     if (!matchedItem) return;
 
@@ -183,26 +206,15 @@ const Index = () => {
           return;
         }
       }
-      if (attempts++ < 50) setTimeout(tryOpen, 100);
+      if (attempts++ < 30) { setTimeout(tryOpen, 100); return; }
+      // Produto fora do cardápio visível (categoria oculta): abre via card invisível
+      deepLinkHandled.current = true;
+      setHiddenDeepLinkItem(matchedItem);
     };
     tryOpen();
   }, [menuItems, searchParams, setSearchParams]);
 
   useEffect(() => { handleDeepLink(); }, [handleDeepLink]);
-
-  // Deep link por categoria: ?cat=<id> seleciona a categoria e rola ao topo
-  useEffect(() => {
-    const catId = searchParams.get("cat");
-    if (!catId || categories.length === 0) return;
-    const found = categories.find((c) => c.id === catId);
-    if (!found) return;
-    setActiveCategory(catId);
-    setTimeout(() => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }, 100);
-    searchParams.delete("cat");
-    setSearchParams(searchParams, { replace: true });
-  }, [categories, searchParams, setSearchParams]);
 
   const filteredItems = menuItems.filter(item => {
     const matchesSearch = searchTerm === "" || item.name.toLowerCase().includes(searchTerm.toLowerCase()) || item.description?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -214,6 +226,22 @@ const Index = () => {
     if (items.length > 0) acc.push({ category, items });
     return acc;
   }, [] as Array<{ category: Category; items: MenuItem[] }>);
+
+  // Deep link por categoria: ?cat=<id ou nome> rola até a seção da categoria
+  useEffect(() => {
+    const catParam = searchParams.get("cat");
+    if (!catParam || categories.length === 0 || groupedItems.length === 0) return;
+    const found = findCategoryByParam(categories, catParam);
+    searchParams.delete("cat");
+    setSearchParams(searchParams, { replace: true });
+    if (!found) return;
+    setActiveCategory(found.id);
+    setScrollSpyCategory(found.id);
+    isProgrammaticScroll.current = true;
+    pendingScrollCat.current = found.id;
+    setVisibleSections(groupedItems.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categories, searchParams, setSearchParams, groupedItems.length]);
 
   // Scroll spy: destaca a categoria em foco enquanto o usuário rola a página
   useEffect(() => {
@@ -324,6 +352,11 @@ const Index = () => {
 
   return (
     <div style={{ backgroundColor: settings.cor_background, color: settings.cor_fonte, minHeight: '100vh' }}>
+      {hiddenDeepLinkItem && (
+        <div className="hidden">
+          <MenuItemCard key={hiddenDeepLinkItem.id} ref={hiddenDeepLinkRef} item={hiddenDeepLinkItem} />
+        </div>
+      )}
       
       
       {/* HEADER COMPACTADO */}
@@ -382,12 +415,12 @@ const Index = () => {
         const hasAny = urls.some((u) => !!u);
         if (!hasAny) return null;
 
-        const renderBanner = (url: string, i: number, ratio: string) =>
+        const renderBanner = (url: string, i: number, ratio: string, fullBleed = false) =>
           url ? (
             <div
               key={i}
-              className="w-full overflow-hidden rounded-lg bg-muted cursor-pointer shadow-sm"
-              style={{ aspectRatio: ratio }}
+              className={`w-full overflow-hidden bg-muted cursor-pointer shadow-sm ${fullBleed ? "" : "rounded-lg"}`}
+              style={{ aspectRatio: ratio, ...(fullBleed ? { maxHeight: "50vh" } : null) }}
               onClick={() =>
                 runBannerAction(
                   (settings as any)[`banner_extra${i + 1}_action_type`],
@@ -408,19 +441,10 @@ const Index = () => {
           ) : null;
 
         return (
-          <div className="w-full px-4 pt-1 pb-0 md:pt-1 md:pb-3 border-b border-muted/40 -mt-1 md:mt-0 relative z-10" style={{ backgroundColor: settings.cor_background }}>
-            {isLongo ? (
-              // Banner longo: mesma proporção 4:1 (1000x250) no mobile e desktop
-              <div className="max-w-4xl mx-auto">
-                {renderBanner(settings.empresa_banner_extra1_url, 0, "4 / 1")}
-              </div>
-            ) : isSingle ? (
-              // Banner único normal: centralizado com a largura de um banner
-              <div className="grid grid-cols-2 gap-3 max-w-4xl mx-auto">
-                <div className="col-start-1 col-end-3 mx-auto w-[calc(50%-0.375rem)]">
-                  {renderBanner(settings.empresa_banner_extra1_url, 0, "2 / 1")}
-                </div>
-              </div>
+          <div className={`w-full pt-1 pb-0 md:pt-1 md:pb-3 border-b border-muted/40 -mt-1 md:mt-0 relative z-10 ${isSingle ? "" : "px-4"}`} style={{ backgroundColor: settings.cor_background }}>
+            {isSingle ? (
+              // Banner único: ocupa toda a largura da tela
+              renderBanner(settings.empresa_banner_extra1_url, 0, isLongo ? "4 / 1" : "2 / 1", true)
             ) : (
               // Dois banners lado a lado
               <div className="grid grid-cols-2 gap-3 max-w-4xl mx-auto">
@@ -456,7 +480,7 @@ const Index = () => {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-primary/60" />
               <Input
                 type="text"
-                placeholder="Busque por pizza ou ingredientes..."
+                placeholder="Busque pelo prato ou ingredientes..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10 pr-10 h-12 text-sm border-2 border-muted bg-card shadow-md rounded-xl focus-visible:ring-primary"
@@ -477,7 +501,7 @@ const Index = () => {
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-primary/60" />
               <Input
                 type="text"
-                placeholder="Busque por pizza ou ingredientes..."
+                placeholder="Busque pelo prato ou ingredientes..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10 pr-10 h-12 text-sm border-2 border-muted bg-card shadow-md rounded-xl focus-visible:ring-primary"

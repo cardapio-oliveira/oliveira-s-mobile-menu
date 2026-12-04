@@ -359,7 +359,7 @@ const Exportacoes = () => {
       .lte("criado_em", range.to.toISOString())
       .order("criado_em", { ascending: true });
     if (error) throw error;
-    return { data: data || [], range };
+    return { data: (data || []).map((r: any) => ({ ...r, codigo_curto: r.codigo_curto ?? String(r.id).slice(0, 6) })), range };
   };
 
   const handleExportVendasCsv = async () => {
@@ -408,7 +408,7 @@ const Exportacoes = () => {
 
       const cols = [
         { header: "Data", key: "criado_em" },
-        { header: "Código", key: "codigo_pedido" },
+        { header: "Código", key: "codigo_curto" },
         { header: "Cliente", key: "nome_cliente" },
         { header: "Telefone", key: "telefone_cliente" },
         { header: "Pagamento", key: "metodo_pagamento" },
