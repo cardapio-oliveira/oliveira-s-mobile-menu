@@ -458,6 +458,50 @@ export const getUtmOptions = async (): Promise<{ sources: string[]; campaigns: s
 export const getUtmSources = async (): Promise<string[]> => (await getUtmOptions()).sources;
 
 /**
+ * Lista as utm_source distintas presentes no período selecionado, unindo
+ * product_events (visitas/eventos, respeitando o cutoff do funil) e
+ * pedidos_sabor_delivery (vendas), para popular o filtro de "Origens".
+ */
+export const getUtmSourcesInRange = (startDate: string, endDate: string) =>
+  getUtmFieldInRange('utm_source', startDate, endDate);
+
+export const getUtmCampaignsInRange = (startDate: string, endDate: string) =>
+  getUtmFieldInRange('utm_campaign', startDate, endDate);
+
+const getUtmFieldInRange = async (
+  field: 'utm_source' | 'utm_campaign',
+  startDate: string,
+  endDate: string,
+): Promise<string[]> => {
+  const { startIso, endIso } = rangeIso(startDate, endDate);
+  try {
+    const [eventsRes, ordersRes] = await Promise.all([
+      supabase
+        .from('product_events' as any)
+        .select(field)
+        .gte('created_at', startIso)
+        .lte('created_at', endIso)
+        .not(field, 'is', null),
+      supabase
+        .from('pedidos_sabor_delivery' as any)
+        .select(field)
+        .gte('data_criacao', startIso)
+        .lte('data_criacao', endIso)
+        .not(field, 'is', null),
+    ]);
+    if (eventsRes.error) console.error('Error fetching sources from product_events:', eventsRes.error);
+    if (ordersRes.error) console.error('Error fetching sources from pedidos_sabor_delivery:', ordersRes.error);
+    const set = new Set<string>();
+    ((eventsRes.data ?? []) as any[]).forEach((row) => row?.[field] && set.add(row[field]));
+    ((ordersRes.data ?? []) as any[]).forEach((row) => row?.[field] && set.add(row[field]));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  } catch (e) {
+    console.error('Error fetching utm sources in range:', e);
+    return [];
+  }
+};
+
+/**
  * Lista todas as utm_campaign distintas encontradas em product_events
  * (usado para popular o filtro de "Campanhas" em marketing-metrics).
  */
@@ -1506,7 +1550,26 @@ export const getProductRankingMetrics = async (
 
 
 /** Cidades estimadas presentes nos eventos de navegação. */
-export const getVisitCityOptions = async (): Promise<string[]> => {
+export const getVisitCityOptions = async (startIso?: string, endIso?: string): Promise<string[]> => {
+  if (startIso && endIso) {
+    const { data, error } = await supabase
+      .from('product_events' as any)
+      .select('cidade')
+      .gte('created_at', startIso)
+      .lte('created_at', endIso)
+      .not('cidade', 'is', null)
+      .limit(50000);
+    if (error) {
+      console.error('Error fetching city options in range:', error);
+      return [];
+    }
+    const set = new Set<string>();
+    ((data as any[]) ?? []).forEach((r) => {
+      const v = String(r?.cidade ?? '').trim();
+      if (v) set.add(v);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
   const { data, error } = await supabase.rpc('mkt_cidade_options' as any);
   if (error) {
     console.error('Error fetching city options:', error);

@@ -1,3 +1,4 @@
+import { startOfDay, endOfDay } from "date-fns";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,8 @@ import { DateRange } from "react-day-picker";
 import {
   getVisitMetrics,
   getUtmSources,
+  getUtmSourcesInRange,
+  getUtmCampaignsInRange,
   getUtmCampaigns,
   getDailyVisitMetrics,
   getFunnelOverview,
@@ -322,14 +325,21 @@ const buildRealSalesCards = (
 const MarketingMetrics: React.FC = () => {
   const today = useMemo(() => new Date(), []);
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
-    from: subDays(today, 30),
+    from: subDays(today, 29),
     to: today,
   });
-  const [activePreset, setActivePreset] = useState<string>("Personalizado");
+  const [activePreset, setActivePreset] = useState<string>("Últimos 30 dias");
 
   const datePresets = useMemo(
     () => [
       { label: "Hoje", range: { from: today, to: today } },
+      {
+        label: "Ontem",
+        range: {
+          from: subDays(today, 1),
+          to: subDays(today, 1),
+        },
+      },
       {
         label: "Esta Semana",
         range: {
@@ -342,6 +352,13 @@ const MarketingMetrics: React.FC = () => {
         range: {
           from: startOfMonth(today),
           to: endOfMonth(today),
+        },
+      },
+      {
+        label: "Últimos 30 dias",
+        range: {
+          from: subDays(today, 29),
+          to: today,
         },
       },
       {
@@ -443,17 +460,24 @@ const MarketingMetrics: React.FC = () => {
     }
     let cancelled = false;
     setLocationOptionsLoading(true);
+    const locStart = dateRange?.from ? startOfDay(dateRange.from).toISOString() : undefined;
+    const locEnd = dateRange?.to ? endOfDay(dateRange.to).toISOString() : undefined;
     (locationMode === "cidade"
-      ? Promise.all([fetchLocationOptions("cidade"), getVisitCityOptions()]).then(
+      ? Promise.all([
+          fetchLocationOptions("cidade", locStart, locEnd),
+          getVisitCityOptions(locStart, locEnd),
+        ]).then(
           ([fromOrders, fromVisits]) =>
             Array.from(new Set([...fromOrders, ...fromVisits])).sort((a, b) =>
               a.localeCompare(b, "pt-BR")
             )
         )
-      : fetchLocationOptions(locationMode)
+      : fetchLocationOptions(locationMode, locStart, locEnd)
     )
       .then((options) => {
-        if (!cancelled) setLocationOptions(options);
+        if (cancelled) return;
+        setLocationOptions(options);
+        setLocationValue((cur) => (cur && !options.includes(cur) ? "" : cur));
       })
       .catch(() => {
         if (!cancelled) setLocationOptions([]);
@@ -464,7 +488,7 @@ const MarketingMetrics: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [locationMode]);
+  }, [locationMode, dateRange?.from, dateRange?.to]);
   const [selectedMetric, setSelectedMetric] = useState<DailyMetricKey>("totalVisits");
   const [selectedSalesMetric, setSelectedSalesMetric] = useState<DailySalesMetricKey>("totalRevenue");
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
@@ -554,11 +578,35 @@ const MarketingMetrics: React.FC = () => {
     return max > 0 ? Math.ceil(max * 1.1) : 10;
   }, [productChartData]);
 
-  // Popula o filtro de Origens com todas as utm_source presentes em product_events
+  // Popula o filtro de Origens apenas com as utm_source existentes no período selecionado
+  // (união de product_events e pedidos_sabor_delivery). Campanhas continuam globais.
   useEffect(() => {
-    getUtmSources().then(setUtmSources);
-    getUtmCampaigns().then(setUtmCampaigns);
-  }, []);
+    if (!dateRange?.from || !dateRange?.to) {
+      getUtmSources().then(setUtmSources);
+      getUtmCampaigns().then(setUtmCampaigns);
+      return;
+    }
+    const start = format(dateRange.from, "yyyy-MM-dd");
+    const end = format(dateRange.to, "yyyy-MM-dd");
+    let cancelled = false;
+    getUtmSourcesInRange(start, end).then((sources) => {
+      if (cancelled) return;
+      setUtmSources(sources);
+      setSelectedSource((current) =>
+        current !== "todas" && !sources.includes(current) ? "todas" : current
+      );
+    });
+    getUtmCampaignsInRange(start, end).then((campaigns) => {
+      if (cancelled) return;
+      setUtmCampaigns(campaigns);
+      setSelectedCampaign((current) =>
+        current !== "campanhas" && !campaigns.includes(current) ? "campanhas" : current
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [dateRange?.from, dateRange?.to]);
 
   useEffect(() => {
     document.body.classList.add("marketing-metrics-theme");

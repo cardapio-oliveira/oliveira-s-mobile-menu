@@ -148,7 +148,7 @@ const ShoppingCart: React.FC = () => {
       }
 
       // Validar valor mínimo do pedido
-      if (cupomData.valor_minimo_pedido && cartTotal < cupomData.valor_minimo_pedido) {
+      if (Number(cupomData.valor_minimo_pedido) > 0 && Number(cartTotal) + 0.005 < Number(cupomData.valor_minimo_pedido)) {
         toast({
           title: "Valor mínimo não atingido",
           description: `Pedido mínimo de ${formatCurrency(cupomData.valor_minimo_pedido)} para usar este cupom`,
@@ -252,7 +252,7 @@ const ShoppingCart: React.FC = () => {
       const reqsAtendidos =
         cupomData.tipo !== "compre_e_ganhe" ||
         (reqs.length > 0 &&
-          reqs.every((req: any) => {
+          reqs.some((req: any) => {
             const ehCategoria = req.tipo === "categoria";
             const total = elegiveis
               .filter((i: any) =>

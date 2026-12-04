@@ -454,15 +454,22 @@ const locationKey = (location?: LocationFilter | null) =>
   location?.value ? `${location.field}:${location.value}` : "";
 
 /** Lista os valores distintos de cidade ou bairro registrados nos pedidos. */
-export const fetchLocationOptions = async (field: LocationField): Promise<string[]> => {
+export const fetchLocationOptions = async (
+  field: LocationField,
+  startIso?: string,
+  endIso?: string,
+): Promise<string[]> => {
   const { data, error } = await cachedFetch(
-    `orders|locations|${field}`,
-    async () =>
-      await supabase
+    `orders|locations|${field}|${startIso ?? ""}|${endIso ?? ""}`,
+    async () => {
+      let q: any = supabase
         .from("pedidos_sabor_delivery" as any)
         .select(field)
-        .not(field, "is", null)
-        .limit(10000),
+        .not(field, "is", null);
+      if (startIso) q = q.gte("data_criacao", startIso);
+      if (endIso) q = q.lte("data_criacao", endIso);
+      return await q.limit(10000);
+    },
     5 * 60_000,
   );
   if (error) throw new Error(error.message);

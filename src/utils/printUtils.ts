@@ -177,13 +177,6 @@ export const printOrder = (order: Order) => sendToPrinter(buildOrderPrintHtml(or
 export const buildOrderPrintHtml = (order: Order, fs: ComandaFontSizes = getComandaFontSizes(), includeCanhoto: boolean = getPrintCanhotoCache()) => {
   const shortOrderCode = String(order.id).substring(0, 6);
 
-  // Observações do modal do item (itemObservation), exibidas no rodapé da comanda
-  const itemObservations = (order.items || [])
-    .filter(item => item.itemObservation && item.itemObservation.trim() !== '')
-    .map(item => ({
-      name: getOrderItemDisplayName(item),
-      obs: item.itemObservation!.trim(),
-    }));
 
   const printContent = `
     <!DOCTYPE html>
@@ -400,6 +393,7 @@ export const buildOrderPrintHtml = (order: Order, fs: ComandaFontSizes = getComa
         .category-title, .item-title { font-size:${fs.produtos}px; }
         .item-combination, .sub-row, .item-values { font-size:${fs.sabores}px; }
         .sub-label { font-size:${Math.max(8, fs.sabores - 1)}px; }
+        .item-observation { margin:4px 0 0 14px; white-space:pre-wrap; word-break:break-word; line-height:1.3; font-size:${fs.sabores + 2}px; }
         .order-observations { font-size:${fs.observacoes}px; }
         .order-observations.troco { font-size:${fs.troco}px; }
         .summary-row.total-final { font-size:${fs.total}px; }
@@ -488,6 +482,10 @@ export const buildOrderPrintHtml = (order: Order, fs: ComandaFontSizes = getComa
                 <span class="price">+R$ ${(item.selectedBorder!.additionalPrice * item.quantity).toFixed(2).replace('.', ',')}</span>
               </div>
             ` : ''}
+
+            ${item.itemObservation && item.itemObservation.trim() ? `
+              <div class="item-observation"><strong>Observação:</strong> ${item.itemObservation.trim()}</div>
+            ` : ''}
           </div>
         `;
         }).join('')}
@@ -523,13 +521,6 @@ export const buildOrderPrintHtml = (order: Order, fs: ComandaFontSizes = getComa
         <span>TOTAL  -  R$ ${order.total.toFixed(2).replace('.', ',')}</span>
       </div>
 
-      ${itemObservations.length ? `
-        <div class="order-observations">
-          ${itemObservations.length === 1
-            ? `<strong>Observação:</strong> ${itemObservations[0].obs}`
-            : itemObservations.map(o => `<div><strong>${o.name}:</strong> ${o.obs}</div>`).join('')}
-        </div>
-      ` : ''}
 
       ${order.paymentMethod === 'cash' && order.changeFor != null && Number(order.changeFor) > 0 ? `
         <div class="order-observations troco">

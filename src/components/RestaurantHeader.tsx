@@ -9,6 +9,8 @@ interface RestaurantHeaderProps {
 
 const RestaurantHeader: React.FC<RestaurantHeaderProps> = ({ actions, onBannerClick }) => {
   const { settings, loading } = useLayoutSettings();
+  const [bannerFailed, setBannerFailed] = React.useState(false);
+  React.useEffect(() => setBannerFailed(false), [settings.empresa_banner_url]);
 
   if (loading) {
     return (
@@ -37,10 +39,9 @@ const RestaurantHeader: React.FC<RestaurantHeaderProps> = ({ actions, onBannerCl
           background: `linear-gradient(to left, ${settings.cor_secundaria}, ${settings.cor_primaria})`,
         }}
       >
-        <picture>
-          <source media="(min-width: 768px)" srcSet={settings.empresa_banner_url} />
+        {settings.empresa_banner_url && !bannerFailed && (
           <img
-            src={mobileUrl}
+            src={settings.empresa_banner_url}
             alt={settings.empresa_nome}
             loading="eager"
             fetchPriority="high"
@@ -48,12 +49,9 @@ const RestaurantHeader: React.FC<RestaurantHeaderProps> = ({ actions, onBannerCl
             width="1000"
             height="250"
             className="w-full h-full object-cover"
-            onError={(e) => {
-              const target = e.target as HTMLImageElement;
-              target.src = "/images/restaurant-banner.jpg";
-            }}
+            onError={() => setBannerFailed(true)}
           />
-        </picture>
+        )}
       </div>
 
       {/* Container principal */}

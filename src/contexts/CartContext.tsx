@@ -319,7 +319,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Sem requisitos = brinde direto (prêmio de fidelidade): sempre satisfeito
     if (!requeridos?.length) return true;
     const elegiveis = items.filter((i) => !isGiftItem(i));
-    return requeridos.every((req) => {
+    return requeridos.some((req) => {
       const ehCategoria = req.tipo === "categoria";
       const totalNoCarrinho = elegiveis
         .filter((i) =>
@@ -354,7 +354,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         )
         .reduce((sum, i) => sum + (i.quantity || 0), 0);
       const ciclos = Math.floor(totalNoCarrinho / req.quantidade);
-      if (ciclos < menorCiclo) menorCiclo = ciclos;
+      // Regra "qualquer um da lista": usa o requisito que rende mais ciclos
+      if (menorCiclo === Infinity || ciclos > menorCiclo) menorCiclo = ciclos;
     }
     return Number.isFinite(menorCiclo) ? menorCiclo : 0;
   };

@@ -74,7 +74,7 @@ const CouponField: React.FC = () => {
         return;
       }
 
-      if (cupomData.valor_minimo_pedido && cartTotal < cupomData.valor_minimo_pedido) {
+      if (Number(cupomData.valor_minimo_pedido) > 0 && Number(cartTotal) + 0.005 < Number(cupomData.valor_minimo_pedido)) {
         logInvalid();
         toast({
           title: "Valor mínimo não atingido",
@@ -175,7 +175,7 @@ const CouponField: React.FC = () => {
       const reqsAtendidos =
         cupomData.tipo !== "compre_e_ganhe" ||
         reqs.length === 0 ||
-        reqs.every((req: any) => {
+        reqs.some((req: any) => {
             const ehCategoria = req.tipo === "categoria";
             const total = elegiveis
               .filter((i: any) =>

@@ -277,6 +277,39 @@ export default function AdminCupons() {
   }
 
   // === Handlers de produtos exigidos ===
+  function nomeProdutoComCategoria(item: MenuItem) {
+    const categoria = categories.find((cat) => cat.id === item.category)?.name;
+    return `${item.name} — ${categoria || "Sem categoria"}`;
+  }
+
+  function selecionarTodosProdutosRequeridos() {
+    setForm((prev) => ({
+      ...prev,
+      produtos_requeridos: [
+        ...(prev.produtos_requeridos || []).filter((p) => p.tipo === "categoria"),
+        ...menuItems.map((item) => ({
+          tipo: "produto" as const,
+          product_id: item.id,
+          product_name: item.name,
+          quantidade: prev.produtos_requeridos?.find((p) => p.tipo !== "categoria" && p.product_id === item.id)?.quantidade || 1,
+        })),
+      ],
+    }));
+  }
+
+  function selecionarTodasCategoriasRequeridas(index: number, selecionar: boolean) {
+    setForm((prev) => ({
+      ...prev,
+      produtos_requeridos: (prev.produtos_requeridos || []).map((p, i) => i !== index ? p : {
+        ...p,
+        category_ids: selecionar ? categories.map((cat) => cat.id) : [],
+        category_names: selecionar ? categories.map((cat) => cat.name) : [],
+        category_id: selecionar ? categories[0]?.id : undefined,
+        category_name: selecionar ? categories[0]?.name : undefined,
+      }),
+    }));
+  }
+
   function adicionarProdutoRequerido() {
     setForm((prev) => ({
       ...prev,
@@ -362,6 +395,20 @@ export default function AdminCupons() {
   }
 
   // === Handlers do brinde ===
+  function selecionarTodasOpcoesBrinde(selecionar: boolean) {
+    setForm((prev) => ({
+      ...prev,
+      produto_brinde: {
+        ...prev.produto_brinde,
+        product_id: prev.produto_brinde?.product_id || "",
+        product_name: prev.produto_brinde?.product_name || "",
+        quantidade: prev.produto_brinde?.quantidade || 1,
+        modo: "escolha",
+        opcoes: selecionar ? menuItems.map((item) => ({ product_id: item.id, product_name: item.name })) : [],
+      },
+    }));
+  }
+
   function selecionarBrinde(productId: string) {
     const produto = menuItems.find((p) => p.id === productId);
     setForm((prev) => ({
@@ -524,8 +571,15 @@ export default function AdminCupons() {
             {form.tipo === "compre_e_ganhe" && (
               <div className="space-y-3 border rounded-md p-3 bg-muted/30">
                 <div>
-                  <div className="flex justify-between items-center mb-2">
+                  <div className="flex justify-between items-center gap-2 flex-wrap mb-2">
                     <Label className="font-semibold">Produtos exigidos</Label>
+                    <div className="flex items-center gap-1 flex-wrap">
+                    <Button type="button" size="sm" variant="ghost" disabled={menuItems.length === 0} onClick={selecionarTodosProdutosRequeridos}>
+                      Selecionar Todos
+                    </Button>
+                    <Button type="button" size="sm" variant="ghost" disabled={!form.produtos_requeridos?.length} onClick={() => setForm((prev) => ({ ...prev, produtos_requeridos: [] }))}>
+                      Nenhum
+                    </Button>
                     <Button
                       type="button"
                       size="sm"
@@ -534,6 +588,7 @@ export default function AdminCupons() {
                     >
                       <Plus className="h-4 w-4 mr-1" /> Adicionar
                     </Button>
+                    </div>
                   </div>
                   <p className="text-xs text-muted-foreground mb-2">
                     O cliente precisa ter todos esses itens no carrinho. Cada linha pode exigir um produto específico ou qualquer item de uma categoria.
@@ -566,19 +621,19 @@ export default function AdminCupons() {
                               </SelectContent>
                             </Select>
                           </div>
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0">
                             {tipoAtual === "produto" ? (
                               <Select
                                 value={p.product_id || undefined}
                                 onValueChange={(value) => atualizarProdutoRequerido(idx, value)}
                               >
-                                <SelectTrigger>
+                                <SelectTrigger className="h-auto min-h-10 text-left [&>span]:whitespace-normal [&>span]:break-words">
                                   <SelectValue placeholder="Selecione o produto" />
                                 </SelectTrigger>
                                 <SelectContent>
                                   {menuItems.map((item) => (
                                     <SelectItem key={item.id} value={item.id}>
-                                      {item.name}
+                                      {nomeProdutoComCategoria(item)}
                                     </SelectItem>
                                   ))}
                                 </SelectContent>
@@ -615,6 +670,14 @@ export default function AdminCupons() {
                                         className="absolute left-0 top-full z-[100] mt-1 w-full min-w-64 max-h-64 overflow-auto rounded-md border bg-popover p-2 text-popover-foreground shadow-md"
                                         onClick={(e) => e.stopPropagation()}
                                       >
+                                        <div className="flex gap-1 border-b pb-2 mb-1">
+                                          <Button type="button" size="sm" variant="ghost" disabled={categories.length === 0} onClick={() => selecionarTodasCategoriasRequeridas(idx, true)}>
+                                            Selecionar Todos
+                                          </Button>
+                                          <Button type="button" size="sm" variant="ghost" disabled={selectedIds.length === 0} onClick={() => selecionarTodasCategoriasRequeridas(idx, false)}>
+                                            Nenhum
+                                          </Button>
+                                        </div>
                                         {categories.length === 0 && (
                                           <div className="text-sm text-muted-foreground p-2">
                                             Nenhuma categoria disponível
@@ -699,12 +762,12 @@ export default function AdminCupons() {
                         Será adicionado ao carrinho com valor R$ 0,00 quando o cupom for aplicado.
                       </p>
                       <div className="flex gap-2 items-center">
-                        <div className="flex-1">
+                        <div className="flex-1 min-w-0">
                           <Select
                             value={form.produto_brinde?.product_id || undefined}
                             onValueChange={selecionarBrinde}
                           >
-                            <SelectTrigger>
+                            <SelectTrigger className="h-auto min-h-10 text-left [&>span]:whitespace-normal [&>span]:break-words">
                               <SelectValue placeholder="Selecione o brinde" />
                             </SelectTrigger>
                             <SelectContent>
@@ -712,7 +775,7 @@ export default function AdminCupons() {
                                 .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }))
                                 .map((item) => (
                                   <SelectItem key={item.id} value={item.id}>
-                                    {item.name}
+                                    {nomeProdutoComCategoria(item)}
                                   </SelectItem>
                                 ))}
                             </SelectContent>
@@ -742,8 +805,15 @@ export default function AdminCupons() {
                           onChange={(e) => atualizarQuantidadeBrinde(Number(e.target.value))}
                         />
                       </div>
-                      <div className="flex justify-between items-center">
+                      <div className="flex justify-between items-center gap-2 flex-wrap">
                         <Label className="text-xs">Opções de brinde</Label>
+                        <div className="flex items-center gap-1 flex-wrap">
+                        <Button type="button" size="sm" variant="ghost" disabled={menuItems.length === 0} onClick={() => selecionarTodasOpcoesBrinde(true)}>
+                          Selecionar Todos
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" disabled={!form.produto_brinde?.opcoes?.length} onClick={() => selecionarTodasOpcoesBrinde(false)}>
+                          Nenhum
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
@@ -752,6 +822,7 @@ export default function AdminCupons() {
                         >
                           <Plus className="h-4 w-4 mr-1" /> Adicionar opção
                         </Button>
+                        </div>
                       </div>
                       {(form.produto_brinde?.opcoes || []).length === 0 && (
                         <p className="text-sm text-muted-foreground italic">
@@ -761,12 +832,12 @@ export default function AdminCupons() {
                       <div className="space-y-2">
                         {(form.produto_brinde?.opcoes || []).map((opt, idx) => (
                           <div key={idx} className="flex gap-2 items-center">
-                            <div className="flex-1">
+                            <div className="flex-1 min-w-0">
                               <Select
                                 value={opt.product_id || undefined}
                                 onValueChange={(v) => atualizarOpcaoBrinde(idx, v)}
                               >
-                                <SelectTrigger>
+                                <SelectTrigger className="h-auto min-h-10 text-left [&>span]:whitespace-normal [&>span]:break-words">
                                   <SelectValue placeholder="Selecione o produto" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -774,7 +845,7 @@ export default function AdminCupons() {
                                     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }))
                                     .map((item) => (
                                       <SelectItem key={item.id} value={item.id}>
-                                        {item.name}
+                                        {nomeProdutoComCategoria(item)}
                                       </SelectItem>
                                     ))}
                                 </SelectContent>

@@ -23,7 +23,6 @@ export type Database = {
           name: string
           order: number
           show_in_category_nav: boolean
-          show_in_nav: boolean
           updated_at: string
           visible: boolean
         }
@@ -35,7 +34,6 @@ export type Database = {
           name: string
           order?: number
           show_in_category_nav?: boolean
-          show_in_nav?: boolean
           updated_at?: string
           visible?: boolean
         }
@@ -47,7 +45,6 @@ export type Database = {
           name?: string
           order?: number
           show_in_category_nav?: boolean
-          show_in_nav?: boolean
           updated_at?: string
           visible?: boolean
         }
@@ -174,7 +171,7 @@ export type Database = {
           limite_uso: number | null
           nome: string
           origem: string | null
-          primeira_compra_apenas: boolean | null
+          primeira_compra_apenas: boolean
           produto_brinde: Json | null
           produtos_requeridos: Json | null
           tipo: string
@@ -193,7 +190,7 @@ export type Database = {
           limite_uso?: number | null
           nome: string
           origem?: string | null
-          primeira_compra_apenas?: boolean | null
+          primeira_compra_apenas?: boolean
           produto_brinde?: Json | null
           produtos_requeridos?: Json | null
           tipo: string
@@ -212,7 +209,7 @@ export type Database = {
           limite_uso?: number | null
           nome?: string
           origem?: string | null
-          primeira_compra_apenas?: boolean | null
+          primeira_compra_apenas?: boolean
           produto_brinde?: Json | null
           produtos_requeridos?: Json | null
           tipo?: string
@@ -310,38 +307,6 @@ export type Database = {
         }
         Relationships: []
       }
-      empresa_credenciais: {
-        Row: {
-          created_at: string
-          empresa_id: string
-          id: string
-          superfrete_token: string | null
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          empresa_id: string
-          id?: string
-          superfrete_token?: string | null
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          empresa_id?: string
-          id?: string
-          superfrete_token?: string | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "empresa_credenciais_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: true
-            referencedRelation: "empresa_info"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       empresa_info: {
         Row: {
           bairro: string | null
@@ -366,6 +331,7 @@ export type Database = {
           sobre: string | null
           superfrete_sandbox: boolean
           superfrete_servicos: Json
+          superfrete_token: string | null
           telefone: string | null
           updated_at: string | null
           user_id: string
@@ -394,6 +360,7 @@ export type Database = {
           sobre?: string | null
           superfrete_sandbox?: boolean
           superfrete_servicos?: Json
+          superfrete_token?: string | null
           telefone?: string | null
           updated_at?: string | null
           user_id: string
@@ -422,6 +389,7 @@ export type Database = {
           sobre?: string | null
           superfrete_sandbox?: boolean
           superfrete_servicos?: Json
+          superfrete_token?: string | null
           telefone?: string | null
           updated_at?: string | null
           user_id?: string
@@ -516,7 +484,6 @@ export type Database = {
           regra_id: string | null
           telefone_cliente: string
           ultima_atualizacao: string | null
-          user_id: string | null
           valor_gasto_pizzas: number
         }
         Insert: {
@@ -528,7 +495,6 @@ export type Database = {
           regra_id?: string | null
           telefone_cliente: string
           ultima_atualizacao?: string | null
-          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Update: {
@@ -540,7 +506,6 @@ export type Database = {
           regra_id?: string | null
           telefone_cliente?: string
           ultima_atualizacao?: string | null
-          user_id?: string | null
           valor_gasto_pizzas?: number
         }
         Relationships: []
@@ -1042,6 +1007,7 @@ export type Database = {
           capi_ativo: boolean
           gtm_container_id: string | null
           id: number
+          meta_access_token: string | null
           meta_pixel_id: string | null
           meta_test_event_code: string | null
           updated_at: string | null
@@ -1050,6 +1016,7 @@ export type Database = {
           capi_ativo?: boolean
           gtm_container_id?: string | null
           id?: number
+          meta_access_token?: string | null
           meta_pixel_id?: string | null
           meta_test_event_code?: string | null
           updated_at?: string | null
@@ -1058,33 +1025,10 @@ export type Database = {
           capi_ativo?: boolean
           gtm_container_id?: string | null
           id?: number
+          meta_access_token?: string | null
           meta_pixel_id?: string | null
           meta_test_event_code?: string | null
           updated_at?: string | null
-        }
-        Relationships: []
-      }
-      tags_rastreamento_privado: {
-        Row: {
-          created_at: string
-          id: string
-          meta_access_token: string | null
-          tag_id: number
-          updated_at: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          meta_access_token?: string | null
-          tag_id: number
-          updated_at?: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          meta_access_token?: string | null
-          tag_id?: number
-          updated_at?: string
         }
         Relationships: []
       }
@@ -1314,7 +1258,6 @@ export type Database = {
       }
     }
     Functions: {
-      current_user_phones: { Args: never; Returns: string[] }
       decrement_menu_item_stock: {
         Args: { _item_id: string; _qty: number }
         Returns: undefined
